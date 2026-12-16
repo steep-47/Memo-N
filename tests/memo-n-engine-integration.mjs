@@ -116,9 +116,9 @@ const armRequest = async (type = 'normal', sourceName = 'deepseek', messages = [
     const request = {
         chat_completion_source: sourceName,
         messages: structuredClone(messages),
-        response_format: { type: 'json_object' },
+        response_format: { type: 'text' },
         json_schema: { stale: true },
-        custom_include_body: 'seed: 1\nresponse_format:\n  type: json_object',
+        custom_include_body: 'seed: 1\nresponse_format:\n  type: text',
         stop: ['User:', '用户：'],
         ...extras,
     };
@@ -129,8 +129,8 @@ const armRequest = async (type = 'normal', sourceName = 'deepseek', messages = [
 };
 
 const request = await armRequest();
-if (request.response_format?.type !== 'json_object' || !request.json_schema?.stale) throw new Error('预设结构化输出参数被改写');
-if (request.custom_include_body !== 'seed: 1\nresponse_format:\n  type: json_object') throw new Error('CUSTOM请求字段被改写');
+if (request.response_format?.type !== 'text' || !request.json_schema?.stale) throw new Error('预设结构化输出参数被改写');
+if (request.custom_include_body !== 'seed: 1\nresponse_format:\n  type: text') throw new Error('CUSTOM请求字段被改写');
 if (!Array.isArray(request.stop) || request.stop.length !== 2) throw new Error('酒馆停止词被改写');
 if (!roundToken || !contract.includes(`memo-round="${roundToken}"`)) throw new Error('系统记录协议缺少本轮标识');
 if (request.messages.at(-1)?.role !== 'user' || request.messages.at(-1)?.content !== '行动') throw new Error('原始最后用户消息未保持不变');
@@ -158,7 +158,7 @@ const secondRequest = await armRequest('normal', 'deepseek', [
     { role: 'assistant', content: first.mes },
     { role: 'user', content: '继续行动' },
 ]);
-if (secondRequest.response_format?.type !== 'json_object' || !secondRequest.json_schema?.stale
+if (secondRequest.response_format?.type !== 'text' || !secondRequest.json_schema?.stale
     || secondRequest.messages.at(-1)?.role !== 'user'
     || !memoContract(secondRequest).includes('[Memo-N native tableEdit one-call v1]')) {
     throw new Error('第二轮请求协议发生漂移');
@@ -281,7 +281,7 @@ if (executeCalls.length !== callsBeforeStatusContinuity + 1 || !statusCall.inclu
 independentMode = true;
 const untouchedRequest = await armRequest();
 if (untouchedRequest.messages.length !== 1 || untouchedRequest.messages[0]?.content !== '行动') throw new Error('独立记录模式仍改写了正文请求消息');
-if (untouchedRequest.response_format?.type !== 'json_object' || !untouchedRequest.json_schema?.stale || !untouchedRequest.custom_include_body.includes('response_format')) throw new Error('独立记录模式仍改写了正文请求参数');
+if (untouchedRequest.response_format?.type !== 'text' || !untouchedRequest.json_schema?.stale || !untouchedRequest.custom_include_body.includes('response_format')) throw new Error('独立记录模式仍改写了正文请求参数');
 
 independentMode = false;
 const otherProviderRequest = await armRequest('normal', 'openai');
@@ -291,6 +291,20 @@ const proxiedDeepSeekRequest = await armRequest('normal', 'deepseek', [{ role: '
 if (!memoContract(proxiedDeepSeekRequest).includes('[Memo-N native tableEdit one-call v1]')) throw new Error('代理DeepSeek没有使用统一记录协议');
 const toolDeepSeekRequest = await armRequest('normal', 'deepseek', [{ role: 'user', content: '行动' }], { tools: [{ type: 'function', function: { name: 'x' } }] });
 if (!memoContract(toolDeepSeekRequest).includes('[Memo-N native tableEdit one-call v1]')) throw new Error('带工具请求没有使用统一记录协议');
+
+// Mandatory tool output cannot carry a free-text Memo-N suffix.
+currentChat = [previous];
+const beforeForced = executeCalls.length;
+const forced = await armRequest('normal', 'openai', [{ role: 'user', content: '行动' }], {
+    tool_choice: 'required',
+    tools: [{ type: 'function', function: { name: 'render_reply' } }],
+});
+if (memoContract(forced) || forced.messages.length !== 1 || forced.tool_choice !== 'required') throw new Error('强制工具请求被改写');
+const forcedReply = { is_user: false, mes: '工具格式化后的正文', swipe_id: 0, swipes: ['工具格式化后的正文'], swipe_info: [{}] };
+currentChat.push(forcedReply);
+await complete(1);
+if (executeCalls.length !== beforeForced || forcedReply.__memoStrictPersistence || forcedReply.mes !== '工具格式化后的正文') throw new Error('强制工具请求错误触发原生记录');
+if (!warnings.some(message => message.includes('强制工具调用或JSON输出'))) throw new Error('输出约束冲突缺少明确提示');
 
 // Starting an ineligible generation must invalidate any older pending round.
 currentChat = [previous];
@@ -337,3 +351,4 @@ await completion;
 if (executeCalls.length !== beforeDetach) throw Error('切换聊天后仍写入旧会话');
 
 console.log('memo-n-engine-integration PASS: preset parameters, token isolation, two turns, reasoning fallback, delayed stream, plain body, Continue separators, invalid operations, aborted generation, save rollback, status continuity, independent mode, provider neutrality, XML whitespace, chat switch');
+

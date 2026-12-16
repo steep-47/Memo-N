@@ -8,7 +8,7 @@ const original = {
         { role: 'user', content: [{ type: 'text', text: 'continue' }, { type: 'image_url', image_url: { url: 'https://example.invalid/image' } }] },
     ],
     tools: [{ type: 'function', function: { name: 'reply' } }],
-    response_format: { type: 'json_object' },
+    response_format: { type: 'text' },
 };
 const before = structuredClone(original);
 const result = appendSystemInstruction(original, marker + ' record only', marker);
@@ -51,4 +51,33 @@ for (const payload of [
     assert.deepEqual(payload, snapshot, 'unknown request shape must not be mutated');
 }
 
+// Reconstructed protocol shapes from a tool-based preset; no preset source,
+// tool implementation, or private user content is included.
+for (const contract of [
+    { tool_choice: 'required' },
+    { tool_choice: { type: 'function', function: { name: 'render_reply' } } },
+    { tool_choice: { type: 'any' } },
+    { tool_choice: { type: 'tool', name: 'render_reply' } },
+    { toolConfig: { functionCallingConfig: { mode: 'ANY' } } },
+    { response_format: { type: 'json_object' } },
+    { response_format: { type: 'json_schema', json_schema: { name: 'reply', schema: { type: 'object' } } } },
+    { text: { format: { type: 'json_schema' } } },
+    { generationConfig: { responseMimeType: 'application/json' } },
+]) {
+    const payload = { messages: [
+        { role: 'system', content: 'original instructions' },
+        { role: 'user', content: 'continue' },
+        { role: 'assistant', content: null, tool_calls: [{ id: 'call_a', type: 'function', function: { name: 'context', arguments: '{}' } }] },
+        { role: 'tool', content: '{}', tool_call_id: 'call_a' },
+    ], tools: [{ type: 'function', function: { name: 'render_reply' } }], ...contract };
+    const snapshot = structuredClone(payload);
+    const result = appendSystemInstruction(payload, marker);
+    assert.equal(result.ok, false);
+    assert.equal(result.conflict, true);
+    assert.deepEqual(payload, snapshot, 'mandatory output contract must remain untouched');
+}
+const optionalTools = { messages: [{ role: 'user', content: 'continue' }], tool_choice: 'auto' };
+assert.equal(appendSystemInstruction(optionalTools, marker).changed, true);
+
 console.log('memo-n-llm-request-adapter PASS: role/content detection, multimodal preservation, tool/schema preservation, duplicate guard, fail-closed unknown shapes');
+

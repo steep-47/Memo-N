@@ -170,7 +170,10 @@ function inject(data) {
     const adapted = appendSystemInstruction(data, recordContract(pending.token), MARKER);
     if (!adapted.ok) {
         pending = null;
-        console.warn('[Memo-N] 当前请求结构不属于已识别的通用聊天消息格式，本轮跳过原生记录注入；未修改预设请求。', adapted.reason);
+        console.warn('[Memo-N] 本轮跳过原生记录注入；未修改预设请求。', adapted.reason);
+        if (adapted.conflict) {
+            EDITOR.warning('Memo-N：当前请求强制工具调用或JSON输出，本轮跳过单次记录，正文请求保持不变。可使用现有独立记录API模式；不会自动增加API请求。');
+        }
         return;
     }
 
@@ -523,4 +526,5 @@ APP.eventSource.on(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
 APP.eventSource.makeLast?.(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
 
 console.log('[Memo-N] 单次API原生tableEdit记录引擎已加载');
+
 
