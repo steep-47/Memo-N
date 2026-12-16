@@ -230,6 +230,19 @@ function initBindings() {
         $('#step_by_step_options').toggle(stepByStep);
         USER.tableBaseSetting.step_by_step = stepByStep;
     });
+    $('#memo-independent-api-switch').change(function () {
+        const settings = USER.getSettings?.()?.memo_n_settings;
+        if (!settings || typeof settings !== 'object') {
+            EDITOR.warning('独立记录设置暂不可用，请刷新插件后重试');
+            $(this).prop('checked', false);
+            return;
+        }
+        settings.independent_record_api_enabled = this.checked;
+        USER.saveSettings?.();
+        EDITOR.success(this.checked
+            ? '已开启独立记录 API：主回复不再承担记忆记录'
+            : '已关闭独立记录 API：恢复当前填表策略');
+    });
     $('#confirm_before_execution').change(function () {
         USER.tableBaseSetting.confirm_before_execution = this.checked;
     });
@@ -404,6 +417,7 @@ export function renderSetting() {
     updateSwitch('#confirm_before_execution', USER.tableBaseSetting.confirm_before_execution);
     updateSwitch('#use_main_api', USER.tableBaseSetting.use_main_api);
     updateSwitch('#step_by_step_use_main_api', USER.tableBaseSetting.step_by_step_use_main_api);
+    updateSwitch('#memo-independent-api-switch', USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true);
     updateSwitch('#bool_silent_refresh', USER.tableBaseSetting.bool_silent_refresh);
     updateSwitch('#ignore_user_sent', USER.tableBaseSetting.ignore_user_sent);
     updateSwitch('#show_settings_in_extension_menu', USER.tableBaseSetting.show_settings_in_extension_menu);
