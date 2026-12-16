@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { appendSystemInstruction } from '../services/llmRequestAdapter.js';
 const handlers = new Map();
 // Expected injected failures should not print data-URL module stack traces.
 console.warn = () => {};
@@ -25,7 +26,7 @@ const mocks = {
     restoreMemoSnapshot:()=>({ok:true}), saveMemoSnapshot(){baselineSnapshots++;},
     executeMemoTableEdit(raw) { return executionFails ? {ok:false,error:'invalid update'} : {ok:true, changed:!raw.includes('NO_CHANGE'), noChange:raw.includes('NO_CHANGE'),count:1,recordBlock:raw.includes('NO_CHANGE')?'<tableEdit><!-- NO_CHANGE --></tableEdit>':'<tableEdit><!-- insertRow(0,{"0":"标准时间"}) --></tableEdit>'}; },
     ...envelope,
-    isSoliUmbraToolPresetRequest: () => false,
+    appendSystemInstruction,
 };
 globalThis.__noticeMocks = mocks;
 // Exercise the real Memo toast boundary, not a mocked success helper.
@@ -41,13 +42,13 @@ mocks.EDITOR.success = (message, detail='', timeout=500)=>consoleMessageToEditor
 mocks.EDITOR.info = (message, detail='', timeout=500)=>consoleMessageToEditor.info(message,detail,timeout);
 let source = await fs.readFile(new URL('../scripts/engine/recordEngine.js',import.meta.url),'utf8');
 source = source.replace(/import[\s\S]*?from ['"][^'"]+['"];\s*/g, '');
-source = 'const {APP,BASE,EDITOR,USER,executeMemoTableEdit,restoreMemoSnapshot,saveMemoSnapshot,changesToStrictCalls,parseRecordEnvelope,parseRelayTableEditEnvelope,parseRelayTaggedEnvelope,isSoliUmbraToolPresetRequest}=globalThis.__noticeMocks;\n'+source;
+source = 'const {APP,BASE,EDITOR,USER,executeMemoTableEdit,restoreMemoSnapshot,saveMemoSnapshot,changesToStrictCalls,parseRecordEnvelope,parseRelayTableEditEnvelope,parseRelayTaggedEnvelope,appendSystemInstruction}=globalThis.__noticeMocks;\n'+source;
 await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 function complete(calls) {
     handlers.get('start')('normal',{},false);
     const request = {messages:[{role:'user',content:'行动'}]};
     handlers.get('settings')(request);
-    const token = /memo-round="([^"]+)"/.exec(request.messages.at(-1).content)[1];
+    const contract = request.messages.find(message => message.role === 'system' && String(message.content).includes('[Memo-N native tableEdit'))?.content || '';\n    const token = /memo-round="([^"]+)"/.exec(contract)[1];
     const chat={is_user:false,mes:`正文<tableEdit memo-round="${token}"><!-- ${calls} --></tableEdit>`,swipe_id:0};
     session.push(chat);
     handlers.get('rendered')(session.length-1);
