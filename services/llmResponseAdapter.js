@@ -21,15 +21,19 @@ function firstChoice(response) {
     return Array.isArray(response?.choices) ? response.choices[0] : null;
 }
 
-export function extractResponseText(response) {
+export function extractResponseText(response, seen = new Set()) {
     if (typeof response === 'string') return response;
-    if (!response || typeof response !== 'object') return '';
+    if (!response || typeof response !== 'object' || seen.has(response)) return '';
+    seen.add(response);
 
     const choice = firstChoice(response);
     const message = choice?.message ?? choice?.delta;
     const candidates = [
         message?.content,
         choice?.text,
+        response.message?.content,
+        response.message,
+        response.text,
         response.output_text,
         response.content,
     ];
@@ -84,7 +88,7 @@ export function extractStreamText(payload) {
     const geminiText = payload.candidates?.flatMap(candidate => candidate?.content?.parts ?? [])
         .map(part => typeof part?.text === 'string' ? part.text : '')
         .filter(Boolean).join('');
-    return geminiText;
+    return typeof geminiText === 'string' ? geminiText : '';
 }
 
 /**
@@ -92,7 +96,9 @@ export function extractStreamText(payload) {
  * multi-line data fields and a final unterminated event.
  */
 export function parseSseBuffer(buffer, flush = false) {
-    const normalized = String(buffer ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const raw = String(buffer ?? '');
+    const hasTrailingCR = !flush && raw.endsWith('\\r');
+    const normalized = (hasTrailingCR ? raw.slice(0, -1) : raw).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const boundary = /\n\n/g;
     const events = [];
     let start = 0;
@@ -117,5 +123,5 @@ export function parseSseBuffer(buffer, flush = false) {
         if (data) events.push(data);
         rest = '';
     }
-    return { events, rest };
+    return { events, rest: hasTrailingCR ? rest + '\\r' : rest };
 }
