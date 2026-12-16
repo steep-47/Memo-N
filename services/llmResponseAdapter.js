@@ -50,7 +50,7 @@ export function extractResponseText(response) {
     const geminiText = response.candidates?.flatMap(candidate => candidate?.content?.parts ?? [])
         .map(part => typeof part?.text === 'string' ? part.text : '')
         .filter(Boolean).join('');
-    if (geminiText.trim()) return geminiText;
+    if (typeof geminiText === 'string' && geminiText.trim()) return geminiText;
 
     // Anthropic-compatible content blocks.
     const anthropicText = textFromParts(response.content);
