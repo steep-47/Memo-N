@@ -315,3 +315,34 @@ if (persisted.ok || !persisted.rollbackComplete || !persisted.rollbackPersisted 
     throw new Error('外部接口保存失败后未完整恢复表格/聊天片段，或未尝试保存恢复状态');
 }
 console.log('external persistence rollback PASS: table data, swipe metadata, and restored-state persistence');
+
+// Two callers must not overlap their snapshot/mutate/save/rollback windows.
+for (const sheet of sheets) sheet.rows = [];
+sheets[0].rows = [['起始']];
+let releaseFirstSave;
+let markFirstSaveStarted;
+const firstSaveStarted = new Promise(resolve => { markFirstSaveStarted = resolve; });
+const firstSaveGate = new Promise(resolve => { releaseFirstSave = resolve; });
+let serializedSaveCount = 0;
+saveChatImpl = async () => {
+    serializedSaveCount++;
+    if (serializedSaveCount === 1) {
+        markFirstSaveStarted();
+        await firstSaveGate;
+    }
+    return true;
+};
+const firstEdit = executeMemoTableEditAndSave('updateRow(0,0,{0:"第一笔"},"")', externalPiece);
+const secondEdit = executeMemoTableEditAndSave('updateRow(0,0,{0:"第二笔"},"")', externalPiece);
+await firstSaveStarted;
+await Promise.resolve();
+if (sheets[0].rows[0][0] !== '第一笔' || serializedSaveCount !== 1) {
+    throw new Error('并发外部事务没有串行执行');
+}
+releaseFirstSave();
+const concurrentResults = await Promise.all([firstEdit, secondEdit]);
+saveChatImpl = async () => true;
+if (!concurrentResults.every(item => item.ok) || sheets[0].rows[0][0] !== '第二笔' || serializedSaveCount !== 2) {
+    throw new Error('串行事务结束后最终表格状态不正确');
+}
+console.log('external persistence serialization PASS: concurrent edits run sequentially without lost updates');
