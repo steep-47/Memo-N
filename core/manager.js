@@ -298,6 +298,10 @@ export const BASE = {
         return { deep: -1, piece: BASE.initHashSheet() }
     },
     getReferencePiece(){
+        if (USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true) {
+            const baseline = USER.getContext()?.chatMetadata?.memo_n_counted_record_v1?.baseline;
+            if (baseline) return { memo_n_hash_sheets: baseline };
+        }
         const swipeInfo = USER.isSwipe()
         console.log("获取参考片段", swipeInfo)
         const {piece} = swipeInfo.isSwipe?swipeInfo.deep===-1?{piece:BASE.initHashSheet()}: BASE.getLastSheetsPiece(swipeInfo.deep-1,1000,false):BASE.getLastSheetsPiece()

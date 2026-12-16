@@ -1,6 +1,7 @@
 import { APP, EDITOR, USER } from '../../core/manager.js';
 import { reloadCurrentChat } from '/script.js';
 import { TableTwoStepSummary } from './separateTableUpdate.js?v=memon82';
+import { flushCountedRecord } from './countedRecord.js';
 
 const INSTALL_FLAG = '__memoNManualRoundContextBridgeV8';
 const TABLE_EDIT_BLOCK_RE = /<tableEdit\b[^>]*>[\s\S]*?<\/tableEdit>/gi;
@@ -357,7 +358,10 @@ async function runManualUpdate() {
     const targetPiece = USER.getChatPiece?.()?.piece;
     const targetIndex = Array.isArray(beforeChat) ? beforeChat.indexOf(targetPiece) : -1;
     try {
-        const result = await withManualRawIsolation(() => TableTwoStepSummary('manual'));
+        const result = await withManualRawIsolation(async () => {
+            const counted = await flushCountedRecord(true);
+            return counted === null ? await TableTwoStepSummary('manual') : counted;
+        });
         if (result === false || result === 'stale' || result === 'detached') return;
         await postManualCleanup(targetIndex, targetPiece);
         EDITOR.success('独立填表完成');

@@ -528,7 +528,7 @@ function getMesRole() {
 async function onChatCompletionPromptReady(eventData) {
     try {
         // 优先处理分步填表模式
-        if (USER.tableBaseSetting.step_by_step === true) {
+        if (USER.tableBaseSetting.step_by_step === true || USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true) {
             // 仅当插件和AI读表功能开启,注入模式不是关闭注入时才注入
             if (USER.tableBaseSetting.isExtensionAble === true && USER.tableBaseSetting.isAiReadTable === true && USER.tableBaseSetting.injection_mode !== "injection_off") {
                 const tableData = getTablePrompt(eventData, true); // 获取纯净数据
@@ -573,7 +573,7 @@ async function onChatCompletionPromptReady(eventData) {
 function getMacroPrompt() {
     try {
         if (USER.tableBaseSetting.isExtensionAble === false || USER.tableBaseSetting.isAiReadTable === false) return ""
-        if (USER.tableBaseSetting.step_by_step === true) {
+        if (USER.tableBaseSetting.step_by_step === true || USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true) {
             const promptContent = replaceUserTag(getTablePrompt(undefined, true))
             return `以下是通过表格记录的当前场景信息以及历史记录信息，你需要以此为参考进行思考：\n${promptContent}`
         }
@@ -591,7 +591,7 @@ function getMacroPrompt() {
 function getMacroTablePrompt() {
     try {
         if (USER.tableBaseSetting.isExtensionAble === false || USER.tableBaseSetting.isAiReadTable === false) return ""
-        if(USER.tableBaseSetting.step_by_step === true){
+        if(USER.tableBaseSetting.step_by_step === true || USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true){
             const promptContent = replaceUserTag(getTablePrompt(undefined, true))
             return promptContent
         }
@@ -640,6 +640,7 @@ export function getTableEditTag(mes) {
  * @param this_edit_mes_id 此消息的ID
  */
 async function onMessageEdited(this_edit_mes_id) {
+    if (USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true) return;
     if (USER.tableBaseSetting.isExtensionAble === false || USER.tableBaseSetting.step_by_step === true) return
     const chat = USER.getContext().chat[this_edit_mes_id]
     if (chat.is_user === true || USER.tableBaseSetting.isAiWriteTable === false) return
@@ -656,6 +657,7 @@ async function onMessageEdited(this_edit_mes_id) {
  * @param {number} chat_id 此消息的ID
  */
 async function onMessageReceived(chat_id) {
+    if (USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true) return;
     if (globalThis.__memoNRecordEngineActive === true && USER.tableBaseSetting.step_by_step !== true) return
     if (USER.tableBaseSetting.isExtensionAble === false) return
     if (USER.tableBaseSetting.step_by_step === true && USER.getContext().chat.length > 2) {

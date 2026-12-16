@@ -48,6 +48,21 @@ function mount() {
     if (!input || !select || !document.getElementById('custom_api_url')) return false;
 
     input.checked = readEnabled();
+    const interval = document.getElementById('memo-count-record-interval');
+    if (interval) {
+        interval.value = String(USER.tableBaseSetting.count_record_interval ?? 5);
+        if (!interval.dataset.memoBound) {
+            interval.dataset.memoBound = '1';
+            interval.addEventListener('change', () => {
+                const n = Number(interval.value);
+                if (!Number.isSafeInteger(n) || n < 1) { interval.value = String(USER.tableBaseSetting.count_record_interval ?? 5); return; }
+                USER.tableBaseSetting.count_record_interval = n;
+                USER.saveSettings?.();
+                const status = document.getElementById('memo-count-record-status');
+                if (status) status.textContent = '已设置每 ' + n + ' 轮记录';
+            });
+        }
+    }
     select.value = USER.tableBaseSetting.step_by_step_use_main_api === false ? 'custom' : 'main';
 
     const outputLimit = document.getElementById('memo-record-max-tokens');
