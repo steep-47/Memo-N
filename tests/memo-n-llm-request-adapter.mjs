@@ -28,6 +28,13 @@ const ordered = { ordered_prompts: [
     { role: 'system', content: 'preset prompt', identifier: 'main' },
     { role: 'user', content: 'latest' },
 ] };
+const fallback = {
+    messages: [{ content: 'not role tagged' }],
+    ordered_prompts: [{ role: 'user', content: 'fallback user' }],
+};
+assert.equal(appendSystemInstruction(fallback, 'generic instruction').key, 'ordered_prompts');
+assert.equal(fallback.messages[0].content, 'not role tagged', 'unsupported primary envelope remains untouched');
+
 assert.equal(appendSystemInstruction(ordered, 'isolated instruction').key, 'ordered_prompts');
 assert.equal(ordered.ordered_prompts.at(-1).role, 'user');
 assert.equal(ordered.ordered_prompts.at(-2).role, 'system');
