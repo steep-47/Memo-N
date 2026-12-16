@@ -1,5 +1,5 @@
-const RUNTIME_VERSION = '0.84-redundancy-segmented-history-1';
-const DISPLAY_VERSION = '0.84';
+const RUNTIME_VERSION = '0.85-generic-request-response-adapters-1';
+const DISPLAY_VERSION = '0.85';
 
 // index.js 必须保持唯一的标准模块URL。
 // core/manager.js 会循环引用 ../index.js；若这里给 index.js 加 ?v= 查询参数，浏览器会把两者当成两个模块，
