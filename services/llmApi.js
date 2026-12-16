@@ -1,4 +1,5 @@
 import {EDITOR, USER} from '../core/manager.js';
+import { validateApiBaseUrl } from '../scripts/settings/recordApiModels.js';
 // @ts-ignore
 let ChatCompletionService = undefined;
 try {
@@ -29,6 +30,8 @@ export class LLMApiService {
         if (!this.config.api_url || !this.config.api_key || !this.config.model_name) {
             throw new Error("API配置不完整");
         }
+        // Validate before either direct fetch or the SillyTavern proxy path.
+        validateApiBaseUrl(this.config.api_url);
 
         let messages;
         if (Array.isArray(prompt)) {
