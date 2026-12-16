@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 
 const cleanup = await fs.readFile(new URL('../scripts/runtime/stableTableCleanup.js', import.meta.url), 'utf8');
-const guard = await fs.readFile(new URL('../scripts/runtime/cleanupEvidenceWindow.js', import.meta.url), 'utf8');
 const settings = await fs.readFile(new URL('../data/pluginSetting.js', import.meta.url), 'utf8');
 
 for (const token of [
@@ -24,7 +23,7 @@ for (const token of [
     '原事件明确尚未闭合',
     '应优先输出NO_CHANGE',
 ]) {
-    if (!guard.includes(token)) throw new Error(`redundancy idempotence contract missing: ${token}`);
+    if (!cleanup.includes(token)) throw new Error(`redundancy idempotence contract missing from dedicated prompt: ${token}`);
 }
 
 if (!cleanup.includes('期限已到且无明确延期/续期的事项应删除')) {
