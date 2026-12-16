@@ -10,7 +10,8 @@
  * @date 2025-10-05
  */
 
-import { executeTableEditActions, getTableEditTag, updateSheetsView } from './index.js';
+import { getTableEditTag, updateSheetsView } from './index.js';
+import { executeMemoTableEditAndSave } from './scripts/runtime/safeTableExecutor.js?v=memon92';
 import { BASE, USER } from './core/manager.js';
 
 /**
@@ -214,17 +215,10 @@ const adapter = {
             }
 
             // 执行操作
-            const result = executeTableEditActions(matches, null);
+            const result = await executeMemoTableEditAndSave(matches);
 
-            if (result) {
-                // 关键修复1：保存聊天数据到文件，确保数据持久化
-                try {
-                    await USER.saveChat();
-                    logger.debug('聊天数据已保存到文件');
-                } catch (saveError) {
-                    logger.warn('保存聊天数据失败', saveError);
-                    return { success: false, message: `表格已在当前页面修改，但聊天保存失败: ${saveError.message || saveError}`, error: saveError };
-                }
+            if (result.ok) {
+                logger.debug('表格修改与聊天保存已作为同一事务完成');
 
                 // 关键修复2：刷新表格视图，确保界面更新
                 try {
@@ -245,7 +239,7 @@ const adapter = {
                     }
                 };
             } else {
-                return { success: false, message: '执行表格编辑操作失败，请查看控制台日志' };
+                return { success: false, message: `执行表格编辑失败：${result.error || '请查看控制台日志'}`, error: result.error };
             }
 
         } catch (error) {
@@ -281,17 +275,10 @@ const adapter = {
             const matches = converter.jsonArrayToMatches(operations);
 
             // 执行操作
-            const result = executeTableEditActions(matches, null);
+            const result = await executeMemoTableEditAndSave(matches);
 
-            if (result) {
-                // 关键修复1：保存聊天数据到文件，确保数据持久化
-                try {
-                    await USER.saveChat();
-                    logger.debug('聊天数据已保存到文件');
-                } catch (saveError) {
-                    logger.warn('保存聊天数据失败', saveError);
-                    return { success: false, message: `表格已在当前页面修改，但聊天保存失败: ${saveError.message || saveError}`, error: saveError };
-                }
+            if (result.ok) {
+                logger.debug('表格修改与聊天保存已作为同一事务完成');
 
                 // 关键修复2：刷新表格视图，确保界面更新
                 try {
