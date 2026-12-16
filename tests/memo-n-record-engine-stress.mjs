@@ -87,7 +87,7 @@ source = source
         'const { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } = globalThis.__memoNEngineMocks;')
     .replace("import { isSoliUmbraToolPresetRequest } from '../runtime/presetCompatibility.js?v=memon01';",
         'const { isSoliUmbraToolPresetRequest } = globalThis.__memoNEngineMocks;')
-    .replace(/import \{[\s\S]*?\} from '\.\/recordEnvelope\.js\?v=memon85';/,
+    .replace(/^import \{\s*changesToStrictCalls,[\s\S]*?\} from '\.\/recordEnvelope\.js\?v=memon85';/m,
         'const { changesToStrictCalls, parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope } = globalThis.__memoNEngineMocks;');
 await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
