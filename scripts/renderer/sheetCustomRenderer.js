@@ -3,6 +3,16 @@ let sheet = null;
 let config = {};
 let selectedCustomStyle = null;
 
+// Table values are untrusted model/user data and are later inserted into HTML.
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]);
+}
+function escapeValueSheet(valueSheet) {
+    return valueSheet.map(row => Array.isArray(row) ? row.map(escapeHtml) : row);
+}
+
 function staticPipeline(target) {
     console.log("进入静态渲染表格");
     let regexReplace = selectedCustomStyle.replace || '';
@@ -20,7 +30,7 @@ function staticPipeline(target) {
         try {
             const cell = sheet.getCellFromAddress(cellAddress);
             const cellValue = cell ? cell.data.value : undefined;
-            return cellValue !== undefined ? cellValue : `<span style="color: orange">[GET: 在 "${tableName}" 中未找到单元格 "${cellAddress}"]</span>`;
+            return cellValue !== undefined ? escapeHtml(cellValue) : `<span style="color: orange">[GET: 在 "${tableName}" 中未找到单元格 "${cellAddress}"]</span>`;
         } catch (error) {
             console.error(`Error resolving GET macro for ${tableName}:${cellAddress}`, error);
             return `<span style="color: red">[GET: 处理时出错]</span>`;
@@ -36,7 +46,7 @@ function staticPipeline(target) {
         }
         
         const cell = sheet.getCellFromAddress(cellAddress);
-        return cell ? (cell.data.value === 0 ? 0 : (cell.data.value || `?`)) :
+        return cell ? (cell.data.value === 0 ? 0 : (escapeHtml(cell.data.value) || `?`)) :
             `<span style="color: red">无单元格: ${cellAddress}</span>`;
     });
 
@@ -47,7 +57,7 @@ function staticPipeline(target) {
         console.log("静态渲染行:", rowIndex, "静态渲染列:", colIndex);
         const c = target.findCellByPosition(rowIndex, colIndex);
         console.log("获取单元格位置：", c, '\n获取单元格内容：', c.data.value);
-        return c ? (c.data.value === 0 ? 0 : (c.data.value || `<span style="color: red">?</span>`)) :
+        return c ? (c.data.value === 0 ? 0 : (escapeHtml(c.data.value) || `<span style="color: red">?</span>`)) :
             `<span style="color: red">无单元格</span>`;
     });
 }
@@ -65,7 +75,8 @@ export function loadValueSheetBySheetHashSheet(instance) {
 }
 
 function toArray(valueSheet, skipTop) {
-    return skipTop ? valueSheet.slice(1) : valueSheet; //新增判定是否跳过表头
+    const safeValues = escapeValueSheet(valueSheet);
+    return skipTop ? safeValues.slice(1) : safeValues;
 }
 
 // 提高兼容性，可以处理非二位数组的情况
@@ -96,7 +107,7 @@ function toHtml(valueSheet, skipTop = false) {
 
         html += '<tr>';
         for (const cell of row) {
-            html += `<td>${cell ?? ""}</td>`; // 处理可能的 undefined/null
+            html += `<td>${escapeHtml(cell)}</td>`; // 处理可能的 undefined/null
         }
         html += '</tr>';
 
@@ -113,23 +124,25 @@ function toHtml(valueSheet, skipTop = false) {
  */
 function toCSV(valueSheet, skipTop = false) {
 
-    return skipTop ? valueSheet.slice(1).map(row => row.join(',')).join('\n') : valueSheet.map(row => row.join(',')).join('\n');
+    const safeValues = escapeValueSheet(valueSheet);
+    return skipTop ? safeValues.slice(1).map(row => row.join(',')).join('\n') : safeValues.map(row => row.join(',')).join('\n');
 }
 
 function toMarkdown(valueSheet) {
     // 将 valueSheet 转换为 Markdown 表格
-    let markdown = '| ' + valueSheet[0].join(' | ') + ' |\n';
+    let markdown = '| ' + safeValues[0].join(' | ') + ' |\n';
     markdown += '| ' + valueSheet[0].map(() => '---').join(' | ') + ' |\n';
-    for (let i = 1; i < valueSheet.length; i++) {
-        markdown += '| ' + valueSheet[i].join(' | ') + ' |\n';
+    for (let i = 1; i < safeValues.length; i++) {
+        markdown += '| ' + safeValues[i].join(' | ') + ' |\n';
     }
     return markdown;
 }
 
 function toJSON(valueSheet) {
     // 将 valueSheet 转换为 JSON 格式
-    const columns = valueSheet[0];
-    const content = valueSheet.slice(1);
+    const safeValues = escapeValueSheet(valueSheet);
+    const columns = safeValues[0];
+    const content = safeValues.slice(1);
     const json = content.map(row => {
         const obj = {};
         for (let i = 0; i < columns.length; i++) {
