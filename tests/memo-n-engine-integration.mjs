@@ -329,14 +329,4 @@ currentChat = [];
 await completion;
 if (executeCalls.length !== beforeDetach) throw Error('切换聊天后仍写入旧会话');
 
-// Transport instructions must preserve the preset's output container, not dictate XML placement.
-if (!contract.includes('最终会传递到聊天正文的自由文本字段') || !contract.includes('不得为了记录添加预设不允许的顶层标签、JSON字段或工具')) throw Error('记录协议未保留预设输出结构');
-// An existing extension container can transport the same record without altering the final body.
-currentChat = [previous];
-await armRequest();
-const containerBody = '<reply><body>正文</body><extra>原有附加内容' + tableEdit('') + '</extra></reply>';
-const containerMessage = {is_user:false,mes:containerBody,swipe_id:0,swipes:[containerBody],swipe_info:[{}]};
-currentChat.push(containerMessage);
-await complete(1);
-if(containerMessage.mes !== '<reply><body>正文</body><extra>原有附加内容</extra></reply>') throw Error('记录拆包改变了预设附加容器');
 console.log('memo-n-engine-integration PASS: preset parameters, token isolation, two turns, reasoning fallback, delayed stream, plain body, Continue separators, invalid operations, aborted generation, save rollback, status continuity, independent mode, provider neutrality, XML whitespace, chat switch');

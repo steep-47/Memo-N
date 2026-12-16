@@ -89,7 +89,7 @@ function liveIdentityMap() {
 
 function recordContract(token) {
     return `${MARKER}
-本轮仅使用当前一次API。完整正文、状态栏、选项保持原预设格式和顺序；正文生成后附带唯一正式记录块。记录的载体和位置服从预设已有输出结构：普通文本可附在末尾；有额外信息或格式化内容容器时，在该容器允许的位置附带记录；正文由工具参数或结构化响应承载时，使用原有、最终会传递到聊天正文的自由文本字段，保留原有字段、类型、工具及调用方式。不得为了记录添加预设不允许的顶层标签、JSON字段或工具。记录不得放在思考区、代码围栏或引用示例中。记录块位置不要求在正文前。
+本轮仅使用当前一次API。完整正文、状态栏、选项保持原预设格式和顺序；正文生成后附带唯一正式记录块。若预设要求单个XML根节点，记录块放在该根节点结束标签前；不得放在思考区、代码围栏或引用示例中。记录块位置不要求在正文前。
 
 机器记录块的开始标签为<tableEdit memo-round="${token}">，结束标签为</tableEdit>。标签之间使用一个HTML注释，注释内部只能是实际函数调用或NO_CHANGE；不得写入“函数调用”等说明或占位文字。
 统一调用格式（所有表的update/delete均使用完整参数，不在两套格式之间切换）：
@@ -106,7 +106,7 @@ expected是修改前的对象名，不能填占位词expected或“当前行第�
 [本轮对象核对映射｜rowIndex与expected必须来自同一条]
 ${liveIdentityMap()}
 
-记录块中只放本轮所需的insertRow、updateRow、deleteRow函数调用；正文不进入记录块；若预设使用JSON或工具参数，则仍按预设要求编码原有正文及附带记录。只有逐表核对已输出正文与现有表格后确认全部无变化，才使用：
+记录块中只放本轮所需的insertRow、updateRow、deleteRow函数调用；正文不进入记录块，也不包进JSON。只有逐表核对已输出正文与现有表格后确认全部无变化，才使用：
 <tableEdit memo-round="${token}"><!-- NO_CHANGE --></tableEdit>
 
 tableEdit是同一轮回复的记忆维护结果，必须以本轮实际输出的正文中明确成立的事实为准，结合当前已有七表逐表核对，尽量完整维护所有应变化的字段。
@@ -144,7 +144,7 @@ ${liveColumnMap()}
 
 function reinforceLastUser(messages, token) {
     if (!Array.isArray(messages)) return false;
-    const reminder = `\n\n[Memo-N：保持预设正文格式；完成正文后在非思考区域附带唯一tableEdit记录块，开始标签必须携带memo-round="${token}"。块内只能是实际操作或经逐表核对的NO_CHANGE，不得抄写格式说明。记录块放在预设允许附加内容且最终传递到聊天正文的位置；工具或结构化响应使用已有正文文本字段，不改变原有结构；updateRow固定4参数、deleteRow固定3参数，表2/4/5的最后参数抄本轮对象映射。]`;
+    const reminder = `\n\n[Memo-N：保持预设正文格式；完成正文后在非思考区域附带唯一tableEdit记录块，开始标签必须携带memo-round="${token}"。块内只能是实际操作或经逐表核对的NO_CHANGE，不得抄写格式说明。单XML根节点时放在根节点内部末尾；updateRow固定4参数、deleteRow固定3参数，表2/4/5的最后参数抄本轮对象映射。]`;
     for (let index = messages.length - 1; index >= 0; index--) {
         const message = messages[index];
         if (message?.role !== 'user' || typeof message.content !== 'string') continue;
