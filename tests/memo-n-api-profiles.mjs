@@ -44,6 +44,14 @@ const context = {
     processApiKey(key) { return { encryptedResult: 'ENC:' + key }; },
     generateDeviceId() { return 'device-test'; },
     apiIdentity() { return 'verified-profile-test'; },
+    validateApiBaseUrl(value) {
+        const url = new URL(value);
+        const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+        if (url.username || url.password || url.search || url.hash || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))) {
+            throw new Error('API 地址不安全');
+        }
+        return url;
+    },
     document: {
         getElementById(id) { return nodes[id] || null; },
         documentElement: {},
@@ -121,4 +129,13 @@ assert.equal(privacy.memo_api_profiles.find(p => p.name === '大锅饭').verifie
 
 
 assert.ok(saveCount === 0, 'privacy proxy handles setting persistence in production');
+nodes['memo-api-profile-new'].click();
+setConfig('不安全HTTP', 'http://api.example/v1', 'provider-model', 'key-http');
+nodes['memo-api-profile-save'].click();
+assert.equal(privacy.memo_api_profiles.length, 2, 'insecure HTTP profile must be rejected');
+assert.ok(notices.includes('API 地址不安全'));
+setConfig('本地模型', 'http://localhost:1234/v1', 'local-model', 'local-key');
+nodes['memo-api-profile-save'].click();
+assert.equal(privacy.memo_api_profiles.length, 3, 'localhost HTTP remains available for local model servers');
+
 console.log('memo-n-api-profiles PASS: create, save, switch, rename, delete, profile nickname without model ID, encrypted key only');
