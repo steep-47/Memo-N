@@ -34,7 +34,7 @@ const USER = {
 const BASE = {
     getChatSheets: () => [],
     getLastSheetsPiece: () => ({ piece: activeChat.at(-1) }),
-    initHashSheet: () => ({ memo_n_hash_sheets: { baseline: true } }),
+    initHashSheet: () => ({ memo_n_hash_sheets: { rows: structuredClone(activeRows) } }),
     copyHashSheets: value => structuredClone(value),
     refreshContextView: async () => {},
 };
