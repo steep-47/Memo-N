@@ -831,7 +831,7 @@ function canonicalRecordBlock(parsed) {
 // External callers need the same atomic guarantee as the internal table executor:
 // if chat persistence fails after the in-memory edit, restore both sheet data and
 // the current swipe's Memo-N metadata before reporting failure.
-export async function executeMemoTableEditAndSave(raw, piece = null) {
+async function executeMemoTableEditAndSaveUnlocked(raw, piece = null) {
     const targetPiece = piece || USER.getChatPiece?.()?.piece;
     if (!targetPiece) {
         return { ok:false, changed:false, noChange:false, count:0, error:'无法获取当前聊天片段，未保存' };
@@ -851,7 +851,8 @@ export async function executeMemoTableEditAndSave(raw, piece = null) {
 
     try {
         if (typeof USER.saveChat !== 'function') throw new Error('当前酒馆环境不支持保存聊天');
-        await USER.saveChat();
+        const saved = await USER.saveChat();
+        if (saved === false) throw new Error('酒馆未能保存聊天数据');
         return result;
     } catch (saveError) {
         const rollbackFailures = rollbackSnapshots(liveSnapshots);
@@ -861,7 +862,8 @@ export async function executeMemoTableEditAndSave(raw, piece = null) {
         // report that persistence remains uncertain instead of claiming full rollback.
         let rollbackSaveError = null;
         try {
-            await USER.saveChat();
+            const restored = await USER.saveChat();
+            if (restored === false) throw new Error('酒馆未能保存恢复后的聊天数据');
         } catch (error) {
             rollbackSaveError = error;
         }
@@ -882,6 +884,18 @@ export async function executeMemoTableEditAndSave(raw, piece = null) {
             rollbackPersisted:!rollbackSaveError,
         };
     }
+}
+
+// Serialize external persistence transactions so concurrent adapters cannot
+// snapshot and roll back one another's in-flight table edits.
+let externalPersistenceQueue = Promise.resolve();
+export function executeMemoTableEditAndSave(raw, piece = null) {
+    const task = externalPersistenceQueue.then(
+        () => executeMemoTableEditAndSaveUnlocked(raw, piece),
+        () => executeMemoTableEditAndSaveUnlocked(raw, piece),
+    );
+    externalPersistenceQueue = task.then(() => undefined, () => undefined);
+    return task;
 }
 
 export function executeMemoTableEdit(raw, piece = null) {
