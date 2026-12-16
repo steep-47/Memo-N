@@ -68,4 +68,4 @@ jQuery(() => {
     $('#tableUpdateTag').show().text(`v${DISPLAY_VERSION}`);
 });
 
-console.log('[Memo-N][loader] v0.84 loaded: redundancy cleanup groups table 6 by time continuity and strong event anchors before one AI pass');
+console.log(`[Memo-N][loader] v${DISPLAY_VERSION} loaded`);
