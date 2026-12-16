@@ -273,6 +273,12 @@ function selectEnvelope(chat, job, appendMode) {
     const fingerprint = `${current}\u241f${reasoning}`;
 
     const contentTableEdit = parseRelayTableEditEnvelope(content, '', job.token);
+    // Capture the native pre-render stream/message as well as the final body.
+    // Only a complete block carrying this request's token may be recovered.
+    if (!contentTableEdit.ok && content && job.rawRecord) {
+        const recovered = parseRelayTableEditEnvelope(job.rawRecord, content, job.token);
+        if (recovered.ok) return { current, envelope: recovered, source: 'tableedit-pre-render', fingerprint };
+    }
     if (contentTableEdit.ok) return { current, envelope: contentTableEdit, source: 'tableedit-content', fingerprint };
 
     // 某些思考模型会把机器记录块放进 reasoning 区，即使提示要求放在正文。
@@ -464,6 +470,19 @@ async function unpack(chatId) {
     return execution.ok === true;
 }
 
+function captureBeforeFormatting(text) {
+    const job = pending;
+    if (!job || USER.getContext?.()?.chat !== job.session || typeof text !== 'string') return;
+    const parsed = parseRelayTableEditEnvelope(text, '', job.token);
+    if (parsed.ok) job.rawRecord = parsed.rawTableEdit;
+}
+function captureReceived(chatId) {
+    const job = pending;
+    if (!job || USER.getContext?.()?.chat !== job.session) return;
+    const chat = job.session?.[Number(chatId)];
+    if (candidateMatchesJob(chat, Number(chatId), job)) captureBeforeFormatting(String(chat.mes ?? ''));
+}
+
 function handleRendered(chatId) {
     const id = Number(chatId);
     if (Number.isInteger(id) && id >= 0) lastRenderedChatId = id;
@@ -511,6 +530,14 @@ function handleGenerationEnded() {
 APP.eventSource.on(APP.event_types.GENERATION_STARTED, arm);
 APP.eventSource.on(APP.event_types.CHAT_COMPLETION_SETTINGS_READY, inject);
 APP.eventSource.makeLast?.(APP.event_types.CHAT_COMPLETION_SETTINGS_READY, inject);
+if (APP.event_types.STREAM_TOKEN_RECEIVED) {
+    APP.eventSource.on(APP.event_types.STREAM_TOKEN_RECEIVED, captureBeforeFormatting);
+    APP.eventSource.makeFirst?.(APP.event_types.STREAM_TOKEN_RECEIVED, captureBeforeFormatting);
+}
+if (APP.event_types.MESSAGE_RECEIVED) {
+    APP.eventSource.on(APP.event_types.MESSAGE_RECEIVED, captureReceived);
+    APP.eventSource.makeFirst?.(APP.event_types.MESSAGE_RECEIVED, captureReceived);
+}
 APP.eventSource.on(APP.event_types.CHARACTER_MESSAGE_RENDERED, handleRendered);
 APP.eventSource.on(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
 APP.eventSource.makeLast?.(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
