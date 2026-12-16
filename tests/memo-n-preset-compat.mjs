@@ -9,9 +9,9 @@ const independentUpdate = await fs.readFile(new URL('../scripts/runtime/separate
 // detection is allowed in the generation path.
 for (const forbidden of ['SoliUmbra', 'soliumbra_reply', 'run_tool_replacement', 'catgodml', 'Meowssiah']) {
     assert.equal(engine.toLowerCase().includes(forbidden.toLowerCase()), false,
-        \`record engine must not depend on preset-specific marker: \${forbidden}\`);
+        `record engine must not depend on preset-specific marker: ${forbidden}`);
     assert.equal(runtime.toLowerCase().includes(forbidden.toLowerCase()), false,
-        \`independent runtime must not depend on preset-specific marker: \${forbidden}\`);
+        `independent runtime must not depend on preset-specific marker: ${forbidden}`);
 }
 
 // The isolated recorder is selected only by the user's explicit setting. It
