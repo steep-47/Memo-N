@@ -49,6 +49,8 @@ class MockSheet {
     }
 }
 
+let saveChatImpl = async () => true;
+
 const names = ['当前状态表','角色状态表','背包表','当前任务与约定表','人物主表','人物发展表','历史事件表'];
 const sheets = names.map(name => new MockSheet(name, ['第一列', '第二列']));
 const taskSheet = sheets[3];
@@ -59,13 +61,13 @@ globalThis.__memoNSafeMocks = {
         copyHashSheets: structuredClone,
         sheetsData: { context: [] },
     },
-    USER: { getChatPiece: () => ({ piece: {} }) },
+    USER: { getChatPiece: () => ({ piece: {} }), saveChat: (...args) => saveChatImpl(...args) },
     Cell: { CellAction: { editCell: 'editCell', insertDownRow: 'insertDownRow', deleteSelfRow: 'deleteSelfRow' } },
     JSON5: { parse: JSON.parse },
 };
 
 const module = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#memo-n-safe-executor`);
-const { parseMemoTableEdit, executeMemoTableEdit } = module;
+const { parseMemoTableEdit, executeMemoTableEdit, executeMemoTableEditAndSave } = module;
 
 let parsed = parseMemoTableEdit('deleteRow(3,0)\ninsertRow(3,{0:"采细辛柴胡"})');
 if (!parsed.ok || parsed.noChange || parsed.actions.length !== 1 || parsed.actions[0]?.type !== 'insert') {
@@ -281,3 +283,35 @@ backpack.rows.unshift(['失效','药材',0,'已耗尽']);
 backpack.columns[2] = '未知数量字段';
 if (depletedInventoryOperations(sheets)) throw Error('未知字段不得猜测删除');
 console.log('depleted inventory cleanup PASS: real executor deletes four stale rows, preserves partial/tool/unknown/ambiguous rows, idempotent');
+
+
+// External adapter persistence is transactional: a failed save restores the live
+// sheets and current swipe metadata, then attempts to persist the restored state.
+for (const sheet of sheets) sheet.rows = [];
+sheets[0].rows = [['原状态', '保持']];
+const externalPiece = {
+    swipe_id: 0,
+    extra: { memo_n_hash_sheets: { sentinel: 'before' }, other: 'keep' },
+    memo_n_hash_sheets: { sentinel: 'before' },
+    swipe_info: [{ memo_n_hash_sheets: { sentinel: 'swipe-before' } }],
+};
+let saveAttempts = 0;
+saveChatImpl = async () => {
+    saveAttempts++;
+    if (saveAttempts === 1) throw new Error('模拟磁盘保存失败');
+    return true;
+};
+const persisted = await executeMemoTableEditAndSave(
+    'updateRow(0,0,{0:"不应保留"},"")',
+    externalPiece,
+);
+saveChatImpl = async () => true;
+if (persisted.ok || !persisted.rollbackComplete || !persisted.rollbackPersisted ||
+    sheets[0].rows[0][0] !== '原状态' ||
+    externalPiece.memo_n_hash_sheets?.sentinel !== 'before' ||
+    externalPiece.extra?.other !== 'keep' ||
+    externalPiece.swipe_info?.[0]?.memo_n_hash_sheets?.sentinel !== 'swipe-before' ||
+    saveAttempts !== 2) {
+    throw new Error('外部接口保存失败后未完整恢复表格/聊天片段，或未尝试保存恢复状态');
+}
+console.log('external persistence rollback PASS: table data, swipe metadata, and restored-state persistence');
