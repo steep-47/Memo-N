@@ -56,9 +56,13 @@ export function extractResponseText(response, seen = new Set()) {
         .filter(Boolean).join('');
     if (typeof geminiText === 'string' && geminiText.trim()) return geminiText;
 
-    // Anthropic-compatible content blocks.
-    const anthropicText = textFromParts(response.content);
-    if (anthropicText.trim()) return anthropicText;
+    // Common proxy wrappers return the provider payload under data/result/response.
+    for (const nested of [response.data, response.result, response.response]) {
+        if (nested && (typeof nested === 'object' || typeof nested === 'string')) {
+            const nestedText = extractResponseText(nested, seen);
+            if (nestedText.trim()) return nestedText;
+        }
+    }
 
     return '';
 }
@@ -97,7 +101,7 @@ export function extractStreamText(payload) {
  */
 export function parseSseBuffer(buffer, flush = false) {
     const raw = String(buffer ?? '');
-    const hasTrailingCR = !flush && raw.endsWith('\\r');
+    const hasTrailingCR = !flush && raw.endsWith('\r');
     const normalized = (hasTrailingCR ? raw.slice(0, -1) : raw).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const boundary = /\n\n/g;
     const events = [];
@@ -123,5 +127,5 @@ export function parseSseBuffer(buffer, flush = false) {
         if (data) events.push(data);
         rest = '';
     }
-    return { events, rest: hasTrailingCR ? rest + '\\r' : rest };
+    return { events, rest: hasTrailingCR ? rest + '\r' : rest };
 }
