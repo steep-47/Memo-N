@@ -121,7 +121,7 @@ const armRequest = async (type = 'normal', sourceName = 'deepseek', messages = [
         ...extras,
     };
     await run(events.CHAT_COMPLETION_SETTINGS_READY, request);
-    roundToken = request.messages.at(-1)?.content.match(/memo-round="([^"]+)"/)?.[1];
+    const contract = request.messages.find(message => message.role === 'system' && String(message.content).includes('[Memo-N native tableEdit'))?.content || '';\n    roundToken = contract.match(/memo-round="([^"]+)"/)?.[1];
     return request;
 };
 
@@ -129,9 +129,9 @@ const request = await armRequest();
 if (request.response_format?.type !== 'json_object' || !request.json_schema?.stale) throw new Error('预设结构化输出参数被改写');
 if (request.custom_include_body !== 'seed: 1\nresponse_format:\n  type: json_object') throw new Error('CUSTOM请求字段被改写');
 if (!Array.isArray(request.stop) || request.stop.length !== 2) throw new Error('酒馆停止词被改写');
-if (!roundToken || !request.messages[0]?.content.includes(`memo-round="${roundToken}"`)) throw new Error('最后用户消息缺少本轮标识');
-if (request.messages.at(-1)?.role !== 'system') throw new Error('单次API记录协议没有位于请求末尾');
-const contract = request.messages.at(-1)?.content || '';
+if (!roundToken || !contract.includes(`memo-round="${roundToken}"`)) throw new Error('系统记录协议缺少本轮标识');
+if (request.messages.at(-1)?.role !== 'user' || request.messages.at(-1)?.content !== '行动') throw new Error('原始最后用户消息未保持不变');
+if (request.messages.at(-2)?.role !== 'system') throw new Error('记录协议未放置在最后用户消息之前');
 for (const required of ['[Memo-N native tableEdit one-call v1]', '正文生成后附带唯一正式记录块', '根节点结束标签前', '正文中明确成立的事实', '外貌特征', '未知信息留空', '当前数据行数=1', '0=日期，1=时间，2=地点，3=当前场景人物', '#6 历史事件表：当前数据行数=0', 'NO_CHANGE']) {
     if (!contract.includes(required)) throw new Error('当前记录协议缺少：' + required);
 }
