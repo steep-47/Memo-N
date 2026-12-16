@@ -15,15 +15,13 @@ for (const token of [
 }
 
 for (const token of [
-    '冗余整理应近似幂等',
-    '稳定历史单元',
-    '不得仅为了更短再次改写',
-    '明确终局',
-    '不得跨终局合并',
-    '原事件明确尚未闭合',
-    '应优先输出NO_CHANGE',
+    '已经完整且没有明确重复的历史事件记录',
+    '不因篇幅偏长而再次改写',
+    '具有明确终局的独立事件不得跨终局合并',
+    '原事件仍在推进或事件边界不清时保留现有记录',
+    '不为压缩而提前合并',
 ]) {
-    if (!cleanup.includes(token)) throw new Error(`redundancy idempotence contract missing from dedicated prompt: ${token}`);
+    if (!cleanup.includes(token)) throw new Error(`redundancy event-boundary contract missing from dedicated prompt: ${token}`);
 }
 
 if (!cleanup.includes('期限已到且无明确延期/续期的事项应删除')) {
