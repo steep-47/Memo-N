@@ -344,7 +344,7 @@ async function waitForCompleteEnvelope(chat, job, appendMode) {
 
     for (let attempt = 0; attempt < 25; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 120));
-        if (job.session && USER?.getContext?.()?.chat !== job.session) return { ...selected, detached: true };
+        if (pending !== job || (job.session && USER?.getContext?.()?.chat !== job.session)) return { ...selected, detached: true };
         const latest = selectEnvelope(chat, job, appendMode);
         if (latest.fingerprint === selected.fingerprint) continue;
         selected = latest;
@@ -365,8 +365,14 @@ async function unpack(chatId) {
 
     let current = String(chat.mes ?? '');
     const isAppend = appendType(job.type) && job.base === chat && job.baseMes && current.startsWith(job.baseMes);
+    const swipe = chat.swipe_id;
     const waited = await waitForCompleteEnvelope(chat, job, isAppend);
-    if (waited.detached) { pending = null; return false; }
+    if (pending !== job) return false;
+    if (waited.detached || job.session?.[chatId] !== chat || chat.swipe_id !== swipe
+        || String(chat.mes ?? '') !== waited.current || !active()) {
+        pending = null;
+        return false;
+    }
 
     current = waited.current;
     const envelope = waited.envelope;
@@ -496,17 +502,33 @@ function resolveCompletedChatId(job) {
 
 function handleGenerationEnded() {
     const job = pending;
-    if (!job) return;
-    const chatId = resolveCompletedChatId(job);
-    lastRenderedChatId = null;
-    if (!Number.isInteger(chatId)) { pending = null; return; }
-
-    const chat = USER?.getContext?.()?.chat?.[chatId];
-    const persistence = unpack(chatId);
-    if (chat && persistence && typeof persistence.then === 'function') {
+    if (!job || job.finishing) return;
+    job.finishing = true;
+    const finish = async () => {
+        // Some output bridges publish the assistant message after the end event.
+        let chatId = resolveCompletedChatId(job);
+        for (let attempt = 0; !Number.isInteger(chatId) && attempt < 25; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 120));
+            if (pending !== job || USER.getContext?.()?.chat !== job.session) return false;
+            chatId = resolveCompletedChatId(job);
+        }
+        if (pending !== job || USER.getContext?.()?.chat !== job.session) return false;
+        lastRenderedChatId = null;
+        if (!Number.isInteger(chatId)) {
+            pending = null;
+            EDITOR.warning('Memo-N记录未写入：生成结束后未收到本轮助手消息。');
+            return false;
+        }
+        const chat = job.session[chatId];
+        const persistence = unpack(chatId);
         Object.defineProperty(chat, '__memoStrictPersistence', { configurable: true, writable: true, value: persistence });
-        void persistence.catch(error => console.error('[Memo-N] 生成结束后记录任务异常', error));
-    }
+        return await persistence;
+    };
+    void finish().catch(error => {
+        if (pending === job) pending = null;
+        console.error('[Memo-N] 生成结束后记录任务异常', error);
+        if (USER.getContext?.()?.chat === job.session) EDITOR.warning('Memo-N记录异常：' + (error?.message || error));
+    });
 }
 
 APP.eventSource.on(APP.event_types.GENERATION_STARTED, arm);

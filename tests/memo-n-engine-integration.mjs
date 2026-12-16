@@ -330,3 +330,16 @@ await completion;
 if (executeCalls.length !== beforeDetach) throw Error('切换聊天后仍写入旧会话');
 
 console.log('memo-n-engine-integration PASS: preset parameters, token isolation, two turns, reasoning fallback, delayed stream, plain body, Continue separators, invalid operations, aborted generation, save rollback, status continuity, independent mode, provider neutrality, XML whitespace, chat switch');
+
+ // A bridge may create the entire assistant message after GENERATION_ENDED.
+currentChat = [previous];
+await armRequest();
+const countBeforeLate = executeCalls.length;
+await run(events.GENERATION_ENDED);
+const lateBody = {is_user:false,mes:tableEdit('延迟发布正文'),swipe_id:0,swipes:[''],swipe_info:[{}]};
+currentChat.push(lateBody);
+await run(events.CHARACTER_MESSAGE_RENDERED,1);
+for(let n=0;n<20&&!lateBody.__memoStrictPersistence;n++) await new Promise(r=>setTimeout(r,30));
+if(!lateBody.__memoStrictPersistence) throw Error('late bridge message was not bound');
+await lateBody.__memoStrictPersistence;
+if(lateBody.mes!=='延迟发布正文'||executeCalls.length!==countBeforeLate+1) throw Error('late bridge record lost');
