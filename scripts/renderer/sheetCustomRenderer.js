@@ -9,10 +9,6 @@ function escapeHtml(value) {
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     })[character]);
 }
-function escapeValueSheet(valueSheet) {
-    return valueSheet.map(row => Array.isArray(row) ? row.map(escapeHtml) : row);
-}
-
 function staticPipeline(target) {
     console.log("进入静态渲染表格");
     let regexReplace = selectedCustomStyle.replace || '';
