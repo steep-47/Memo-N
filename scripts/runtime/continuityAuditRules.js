@@ -124,9 +124,7 @@ function patchSettings(settings) {
 function injectFinalAudit(data) {
     patchSettings(USER?.tableBaseSetting);
     if (!data || typeof data !== 'object' || !Array.isArray(data.messages)) return;
-    data.messages = data.messages
-        .filter(message => !OLD_MARK_RE.test(typeof message?.content === 'string' ? message.content : ''))
-        .map(normalizeMessageContent);
+    data.messages = data.messages.map(message => typeof message?.content === 'string' && message.content.startsWith('[Memo-N native tableEdit one-call v1]') ? normalizeMessageContent(message) : message);
 }
 
 try { patchSettings(defaultSettings); } catch (error) {

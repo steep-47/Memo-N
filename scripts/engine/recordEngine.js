@@ -89,7 +89,7 @@ function liveIdentityMap() {
 
 function recordContract(token) {
     return `${MARKER}
-本轮仅使用当前一次API。完整正文、状态栏、选项保持原预设格式和顺序；正文生成后附带唯一正式记录块。若预设要求单个XML根节点，记录块放在该根节点结束标签前；不得放在思考区、代码围栏或引用示例中。记录块位置不要求在正文前。
+本轮仅使用当前一次API。完整正文、状态栏、选项保持原预设格式和顺序；正文生成后附带唯一正式记录块；如果预设通过工具或结构化字段承载正文，将记录块放在承载最终可见正文的原有文本字段内，保留该字段原有格式，不新增字段、不改变工具定义、不改变输出协议。若预设要求单个XML根节点，记录块放在该根节点允许附加内容的位置；不得放在思考区、代码围栏或引用示例中。记录块位置不要求在正文前。
 
 机器记录块的开始标签为<tableEdit memo-round="${token}">，结束标签为</tableEdit>。标签之间使用一个HTML注释，注释内部只能是实际函数调用或NO_CHANGE；不得写入“函数调用”等说明或占位文字。
 统一调用格式（所有表的update/delete均使用完整参数，不在两套格式之间切换）：
@@ -179,7 +179,6 @@ function inject(data) {
 
     if (Array.isArray(data.messages)) {
         data.messages = data.messages.filter(message => !String(message?.content ?? '').includes(MARKER));
-        reinforceLastUser(data.messages, pending.token);
         data.messages.push({ role: 'system', content: recordContract(pending.token) });
     }
 

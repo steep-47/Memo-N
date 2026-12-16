@@ -80,7 +80,7 @@ function isMemoRecordOnlyRequest(value) {
         || text.includes(TRANSPORT_MARK)
         || text.includes(CLEANUP_MARKER)
         || text.includes(REDUNDANCY_MARKER)
-        || looksLikeMemoSevenTableRequest(text);
+        ;
 }
 
 function appendRecordSemantics(value) {

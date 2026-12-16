@@ -106,9 +106,11 @@ const noDollar3Request = {
         { role: 'user', content: '当前状态表 角色状态表 背包表 当前任务与约定表 人物主表 人物发展表 历史事件表；现有规则里可用 insertRow/updateRow/deleteRow。' },
     ],
 };
-if (!isMemoRecordOnlyRequest(noDollar3Request)) {
-    throw new Error('删除$3协议占位后，七表请求仍应被结构签名识别');
+if (isMemoRecordOnlyRequest(noDollar3Request)) {
+    throw new Error('普通预设提到七表或操作函数时不得被误判成记录专用请求');
 }
+const normal = await globalThis.TavernHelper.generateRaw(noDollar3Request);
+if (normal !== noDollar3Request) throw new Error('普通预设请求被全局记录协议修改');
 
 const cleanupConfig = {
     systemPrompt: '你是Memo世界状态表格整理器。',
