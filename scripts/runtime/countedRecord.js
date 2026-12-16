@@ -54,13 +54,18 @@ async function captureRendered(chatId, type) {
     if (!ledger) return;
     const replaces = piece === job.base || (job.base && index === job.startLength - 1);
     const allowNew = !replaces || !job.baseId;
+    const previousCount = ledger.pending.length;
     const changed = putRound(ledger, piece, pairText(chat, index), replaces ? job.baseId : null, allowNew);
     if (!changed) return;
     updateStatus();
     try { await USER.saveChat(); }
     catch (error) { EDITOR.warning('计数记录保存失败：' + (error?.message || error)); return; }
     if (context()?.chat !== chat) return;
-    if (ledger.pending.length >= countInterval(USER.tableBaseSetting.count_record_interval)) void flushCountedRecord(false);
+    const interval = countInterval(USER.tableBaseSetting.count_record_interval);
+    if (ledger.pending.length > previousCount) {
+        EDITOR.success(`Memo-N：计数 +1，当前计数 ${ledger.pending.length}/${interval} 轮`, '', 2500);
+    }
+    if (ledger.pending.length >= interval) void flushCountedRecord(false);
 }
 async function updatePendingSwipe(chatId) {
     const ctx = context(), chat = ctx?.chat, index = Number(chatId), piece = chat?.[index];
