@@ -3,20 +3,13 @@ import assert from 'node:assert/strict';
 
 const file = new URL('../scripts/settings/recordApiModels.js', import.meta.url);
 const code = await fs.readFile(file, 'utf8');
-const { validateApiBaseUrl, modelsEndpoint, availableChatModelIds, discoverChatModels } =
+const { modelsEndpoint, availableChatModelIds, discoverChatModels } =
     await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 
 assert.equal(modelsEndpoint('https://api.example/v1/'), 'https://api.example/v1/models');
 assert.equal(modelsEndpoint('https://api.example/v1/chat/completions'), 'https://api.example/v1/models');
-assert.equal(modelsEndpoint('https://api.example/v1'), 'https://api.example/v1/models');
-assert.throws(() => modelsEndpoint('ftp://api.example/v1'), /HTTPS/);
-assert.equal(validateApiBaseUrl('http://localhost:1234/v1').origin, 'http://localhost:1234');
-assert.equal(validateApiBaseUrl('http://127.0.0.1:1234/v1').origin, 'http://127.0.0.1:1234');
-assert.throws(() => validateApiBaseUrl('http://api.example/v1'), /HTTPS/);
-assert.throws(() => validateApiBaseUrl('http://192.168.1.10:1234/v1'), /HTTPS/);
-assert.throws(() => validateApiBaseUrl('https://user:pass@api.example/v1'), /用户名或密码/);
-assert.throws(() => validateApiBaseUrl('https://api.example/v1?key=secret'), /查询参数/);
-assert.throws(() => validateApiBaseUrl('https://api.example/v1#frag'), /片段/);
+assert.equal(modelsEndpoint('https://api.example/v1?query=ignored'), 'https://api.example/v1/models');
+assert.throws(() => modelsEndpoint('ftp://api.example/v1'), /http/);
 
 assert.deepEqual(
     availableChatModelIds({ data: [

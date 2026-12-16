@@ -10,9 +10,8 @@
  * @date 2025-10-05
  */
 
-import { getTableEditTag, updateSheetsView } from './index.js';
-import { executeMemoTableEditAndSave } from './scripts/runtime/safeTableExecutor.js?v=memon92';
-import { BASE } from './core/manager.js';
+import { executeTableEditActions, getTableEditTag, updateSheetsView } from './index.js';
+import { BASE, USER } from './core/manager.js';
 
 /**
  * 适配器状态
@@ -76,10 +75,6 @@ const validator = {
             return { valid: false, error: '编辑指令必须是非空字符串' };
         }
 
-        if (editString.length > 256 * 1024) {
-            return { valid: false, error: '编辑指令超过 256 KB，已拒绝处理' };
-        }
-
         // 检查是否包含有效的操作函数
         const validOperations = ['insertRow', 'updateRow', 'deleteRow'];
         const hasValidOperation = validOperations.some(op => editString.includes(op));
@@ -105,7 +100,7 @@ const validator = {
             return { valid: false, error: `无效的操作类型: ${type}` };
         }
 
-        if (!Number.isSafeInteger(tableIndex) || tableIndex < 0) {
+        if (typeof tableIndex !== 'number' || tableIndex < 0) {
             return { valid: false, error: `无效的表格索引: ${tableIndex}` };
         }
 
@@ -113,11 +108,11 @@ const validator = {
             return { valid: false, error: 'insert 操作必须包含 data 字段' };
         }
 
-        if (type === 'update' && (!operation.data || !Number.isSafeInteger(operation.rowIndex) || operation.rowIndex < 0)) {
+        if (type === 'update' && (!operation.data || typeof operation.rowIndex !== 'number')) {
             return { valid: false, error: 'update 操作必须包含 data 和 rowIndex 字段' };
         }
 
-        if (type === 'delete' && (!Number.isSafeInteger(operation.rowIndex) || operation.rowIndex < 0)) {
+        if (type === 'delete' && typeof operation.rowIndex !== 'number') {
             return { valid: false, error: 'delete 操作必须包含 rowIndex 字段' };
         }
 
@@ -219,10 +214,17 @@ const adapter = {
             }
 
             // 执行操作
-            const result = await executeMemoTableEditAndSave(matches);
+            const result = executeTableEditActions(matches, null);
 
-            if (result.ok) {
-                logger.debug('表格修改与聊天保存已作为同一事务完成');
+            if (result) {
+                // 关键修复1：保存聊天数据到文件，确保数据持久化
+                try {
+                    await USER.saveChat();
+                    logger.debug('聊天数据已保存到文件');
+                } catch (saveError) {
+                    logger.warn('保存聊天数据失败', saveError);
+                    return { success: false, message: `表格已在当前页面修改，但聊天保存失败: ${saveError.message || saveError}`, error: saveError };
+                }
 
                 // 关键修复2：刷新表格视图，确保界面更新
                 try {
@@ -243,7 +245,7 @@ const adapter = {
                     }
                 };
             } else {
-                return { success: false, message: `执行表格编辑失败：${result.error || '请查看控制台日志'}`, error: result.error };
+                return { success: false, message: '执行表格编辑操作失败，请查看控制台日志' };
             }
 
         } catch (error) {
@@ -271,21 +273,25 @@ const adapter = {
             const operations = Array.isArray(jsonData) ? jsonData : 
                               (jsonData.operations ? jsonData.operations : [jsonData]);
 
-            if (!Array.isArray(operations) || operations.length === 0) {
-                return { success: false, message: '操作必须是非空数组' };
-            }
-            if (operations.length > 500) {
-                return { success: false, message: '单次最多允许 500 项表格操作' };
+            if (operations.length === 0) {
+                return { success: false, message: '操作数组为空' };
             }
 
             // 转换为 matches 格式
             const matches = converter.jsonArrayToMatches(operations);
 
             // 执行操作
-            const result = await executeMemoTableEditAndSave(matches);
+            const result = executeTableEditActions(matches, null);
 
-            if (result.ok) {
-                logger.debug('表格修改与聊天保存已作为同一事务完成');
+            if (result) {
+                // 关键修复1：保存聊天数据到文件，确保数据持久化
+                try {
+                    await USER.saveChat();
+                    logger.debug('聊天数据已保存到文件');
+                } catch (saveError) {
+                    logger.warn('保存聊天数据失败', saveError);
+                    return { success: false, message: `表格已在当前页面修改，但聊天保存失败: ${saveError.message || saveError}`, error: saveError };
+                }
 
                 // 关键修复2：刷新表格视图，确保界面更新
                 try {
@@ -306,7 +312,7 @@ const adapter = {
                     }
                 };
             } else {
-                return { success: false, message: `执行表格编辑失败：${result.error || '请查看控制台日志'}`, error: result.error };
+                return { success: false, message: '执行表格编辑操作失败，请查看控制台日志' };
             }
 
         } catch (error) {
@@ -323,7 +329,7 @@ const adapter = {
     async processData(data) {
         if (typeof data === 'string') {
             return await this.processXmlData(data);
-        } else if (data !== null && typeof data === 'object') {
+        } else if (typeof data === 'object') {
             return await this.processJsonData(data);
         } else {
             return { success: false, message: '不支持的数据类型，请提供 XML 字符串或 JSON 对象' };

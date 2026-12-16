@@ -168,9 +168,9 @@ const secondRoleGroup = pinchZoomText.match(/const secondGroups = \[([\s\S]*?)\]
 if (!roleGroupBlock.includes("['外貌特征','外貌','容貌']") || secondRoleGroup.includes('外貌特征')) throw new Error('角色外貌特征没有进入基本信息展示分组或仍在状态分组重复显示');
 if (!engineText.includes('[Memo-N native tableEdit one-call v1]') || !engineText.includes('executeMemoTableEdit(executionInput, chat)')) throw new Error('Memo-N缺少原生tableEdit前置协议或严格事务入口');
 if (!engineText.includes('其他状态、外貌特征等本轮新确认或变化内容') || !engineText.includes('已确认的稳定外观与持久变化')) throw new Error('一次API逐表审计仍遗漏玩家外貌特征');
-if (!engineText.includes('appendSystemInstruction') || engineText.includes('reinforceLastUser')) throw new Error('Memo-N请求适配不得改写最后用户消息');
+if (!engineText.includes('reinforceLastUser(data.messages, pending.token)') || !engineText.includes('Memo-N：保持预设正文格式')) throw new Error('Memo-N连续轮次缺少最后用户消息协议锚点');
 if (!engineText.includes('memo_n_record_block') || !engineText.includes('token: globalThis.crypto.randomUUID()')) throw new Error('Memo-N缺少执行记录保存或本轮标识');
-if (!engineText.includes('appendSystemInstruction(data, recordContract(pending.token), MARKER)')) throw new Error('单次API通用请求适配器未附加唯一记录协议');
+if (!engineText.includes('data.messages.push({ role: \'system\', content: recordContract(pending.token) })')) throw new Error('单次API请求末尾缺少唯一记录协议');
 if (/delete data\.(response_format|json_schema)/.test(engineText) || /data\.response_format\s*=/.test(engineText)) throw new Error('Memo-N改写了预设结构化输出设置');
 if (engineText.includes('delete data.stop')) throw new Error('正文恢复为正常生成后仍错误删除酒馆停止词');
 if (!engineText.includes('job.session') || !engineText.includes('preserveFailureBaseline')) throw new Error('Memo-N缺少会话隔离或失败基线保护');

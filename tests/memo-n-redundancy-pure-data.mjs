@@ -10,9 +10,11 @@ if (!cleanup.includes('getTablePromptByPiece(piece, redundancyOnly)')) {
 if (!cleanup.includes("const redundancyOnly = mode === 'redundancy'")) {
     throw new Error('redundancy mode detection missing');
 }
-const runtimeVersion = loader.match(/const RUNTIME_VERSION = '([^']+)'/)?.[1];
-if (!runtimeVersion || !bridge.includes(`stableTableCleanup.js?v=${runtimeVersion}`)) {
-    throw new Error('cleanup button bridge cache version must match the loader runtime version');
+if (!bridge.includes("stableTableCleanup.js?v=0.79-redundancy-pure-data-1")) {
+    throw new Error('cleanup button bridge still points to a stale cleanup runtime');
+}
+if (!loader.includes("RUNTIME_VERSION = '0.79-redundancy-pure-data-1'")) {
+    throw new Error('loader runtime version does not match cleanup button bridge');
 }
 
 console.log('memo-n redundancy pure-data PASS: redundancy cleanup excludes record rules and button bridge uses the current cleanup runtime');

@@ -1,6 +1,4 @@
 import {EDITOR, USER} from '../core/manager.js';
-import { validateApiBaseUrl } from '../scripts/settings/recordApiModels.js';
-import { extractResponseText, extractStreamText, parseSseBuffer } from './llmResponseAdapter.js';
 // @ts-ignore
 let ChatCompletionService = undefined;
 try {
@@ -31,8 +29,6 @@ export class LLMApiService {
         if (!this.config.api_url || !this.config.api_key || !this.config.model_name) {
             throw new Error("API配置不完整");
         }
-        // Validate before either direct fetch or the SillyTavern proxy path.
-        validateApiBaseUrl(this.config.api_url);
 
         let messages;
         if (Array.isArray(prompt)) {
@@ -79,18 +75,18 @@ export class LLMApiService {
                     const streamGenerator = await ChatCompletionService.processRequest(requestData, {}, false); // extractData = false for stream
                     let fullResponse = '';
                     for await (const chunk of streamGenerator()) {
-                        const text = extractStreamText(chunk);
-                        if (text) {
-                            fullResponse += text;
-                            streamCallback(text);
+                        if (chunk.text) {
+                            fullResponse += chunk.text;
+                            streamCallback(chunk.text);
                         }
                     }
                     return this.#cleanResponse(fullResponse);
                 } else {
                     const responseData = await ChatCompletionService.processRequest(requestData, {}, true); // extractData = true for non-stream
-                    const text = extractResponseText(responseData);
-                    if (!text.trim()) throw new Error("通过内部路由获取响应失败：未找到可用文本内容（可能是工具调用或不支持的响应结构）");
-                    return this.#cleanResponse(text);
+                    if (!responseData || !responseData.content) {
+                        throw new Error("通过内部路由获取响应失败或响应内容为空");
+                    }
+                    return this.#cleanResponse(responseData.content);
                 }
             } catch (error) {
                 console.error("通过 SillyTavern 内部路由调用 LLM API 错误:", error);
@@ -136,66 +132,139 @@ export class LLMApiService {
     async #handleRegularResponse(apiEndpoint, headers, data) {
         const response = await fetch(apiEndpoint, {
             method: 'POST',
-            headers,
+            headers: headers,
             body: JSON.stringify(data)
         });
+
         if (!response.ok) {
             const errorText = await response.text();
             throw new Error(`API请求失败: ${response.status} - ${errorText}`);
         }
+
         const responseData = await response.json();
-        const text = extractResponseText(responseData);
-        if (!text.trim()) {
-            throw new Error("API返回无效响应：未找到可用文本内容（可能是工具调用或不支持的响应结构）");
+
+        if (!responseData.choices || responseData.choices.length === 0 ||
+            !responseData.choices[0].message || !responseData.choices[0].message.content) {
+            throw new Error("API返回无效的响应结构");
         }
-        return this.#cleanResponse(text);
+
+        let translatedText = responseData.choices[0].message.content;
+        return this.#cleanResponse(translatedText);
     }
 
     async #handleStreamResponse(apiEndpoint, headers, data, streamCallback) {
         const response = await fetch(apiEndpoint, {
             method: 'POST',
-            headers,
+            headers: headers,
             body: JSON.stringify(data)
         });
+
         if (!response.ok) {
             const errorText = await response.text();
             throw new Error(`API请求失败: ${response.status} - ${errorText}`);
         }
-        if (!response.body) throw new Error("无法获取响应流");
+
+        if (!response.body) {
+            throw new Error("无法获取响应流");
+        }
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder('utf-8');
         let buffer = '';
         let fullResponse = '';
-
-        const consume = eventData => {
-            if (eventData === '[DONE]') return;
-            let payload;
-            try { payload = JSON.parse(eventData); }
-            catch (_) { return; }
-            const text = extractStreamText(payload);
-            if (!text) return;
-            fullResponse += text;
-            streamCallback(text);
-        };
+        let chunkIndex = 0; // Add chunk index for logging
 
         try {
+            console.log('[Stream] Starting stream processing for custom API...'); // Log stream start
             while (true) {
                 const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const parsed = parseSseBuffer(buffer);
-                buffer = parsed.rest;
-                for (const eventData of parsed.events) consume(eventData);
+                if (done) {
+                    console.log('[Stream] Custom API stream finished (done=true).'); // Log stream end
+                    break;
+                }
+
+                const decodedChunk = decoder.decode(value, { stream: true });
+                buffer += decodedChunk;
+                chunkIndex++;
+                console.log(`[Stream] Custom API received chunk ${chunkIndex}. Buffer length: ${buffer.length}`); // Log received chunk and buffer size
+
+                const lines = buffer.split('\n');
+                buffer = lines.pop() || ''; // Keep potential incomplete line in buffer
+
+                for (const line of lines) {
+                    const trimmedLine = line.trim();
+                    if (trimmedLine === '') continue;
+                    console.log(`[Stream] Custom API processing line: "${trimmedLine}"`); // Log processed line
+
+                    try {
+                        if (trimmedLine.startsWith('data: ')) {
+                            const dataStr = trimmedLine.substring(6).trim();
+                            if (dataStr === '[DONE]') {
+                                console.log('[Stream] Custom API received [DONE] marker.'); // Log DONE marker
+                                continue; // Skip further processing for this line
+                            }
+
+                            const jsonData = JSON.parse(dataStr);
+                            // Optional: Log parsed structure if needed for deep debugging
+                            // console.log('[Stream] Custom API parsed JSON:', JSON.stringify(jsonData));
+
+                            if (jsonData.choices?.[0]?.delta?.content) {
+                                const content = jsonData.choices[0].delta.content;
+                                fullResponse += content;
+                                // console.log(`[Stream] Custom API extracted content: "${content}"`); // Log extracted content if needed
+                                streamCallback(content); // Pass content to the callback
+                            } else {
+                                // console.log('[Stream] Custom API line parsed, but no content found in delta.');
+                            }
+                        } else {
+                             console.log('[Stream] Custom API line does not start with "data: ". Skipping.');
+                        }
+                    } catch (e) {
+                        console.warn("[Stream] Custom API error parsing line JSON:", e, "Line:", trimmedLine); // Log parsing errors
+                    }
+                }
+                 // Optional: Log buffer state after processing lines
+                 // console.log(`[Stream] Custom API buffer after processing lines (potential incomplete line): "${buffer}"`);
             }
-            buffer += decoder.decode();
-            const final = parseSseBuffer(buffer, true);
-            for (const eventData of final.events) consume(eventData);
+
+            // Process any remaining data in the buffer after the loop finishes
+            const finalBufferTrimmed = buffer.trim();
+            if (finalBufferTrimmed) {
+                console.log(`[Stream] Custom API processing final buffer content: "${finalBufferTrimmed}"`); // Log final buffer processing
+                try {
+                    // Attempt to handle potential JSON object directly in buffer (less common for SSE)
+                    if (finalBufferTrimmed.startsWith('data: ')) {
+                         const dataStr = finalBufferTrimmed.substring(6).trim();
+                         if (dataStr !== '[DONE]') {
+                            const jsonData = JSON.parse(dataStr);
+                             // Optional: Log parsed structure if needed
+                             // console.log('[Stream] Custom API parsed final buffer JSON:', JSON.stringify(jsonData));
+                            if (jsonData.choices?.[0]?.delta?.content) {
+                                const content = jsonData.choices[0].delta.content;
+                                fullResponse += content;
+                                // console.log(`[Stream] Custom API extracted final buffer content: "${content}"`);
+                                streamCallback(content);
+                            }
+                         }
+                    } else {
+                         // Maybe it's a non-SSE JSON object? Or just leftover text.
+                         console.warn("[Stream] Custom API final buffer content does not start with 'data: '. Attempting direct parse (if applicable) or ignoring.");
+                         // Example: try parsing directly if expecting a single JSON object
+                         // const jsonData = JSON.parse(buffer);
+                         // ... handle jsonData ...
+                    }
+                } catch (e) {
+                    console.warn("[Stream] Custom API error processing final buffer content:", e);
+                }
+            }
+
+            console.log('[Stream] Custom API stream processing complete. Full response length:', fullResponse.length); // Log final length
             return this.#cleanResponse(fullResponse);
         } catch (streamError) {
-            console.error('[Stream] Custom API error during stream reading:', streamError);
-            throw streamError;
+            console.error('[Stream] Custom API error during stream reading:', streamError); // Log errors during read()
+            throw streamError; // Re-throw the error
         } finally {
+            console.log('[Stream] Custom API releasing stream lock.'); // Log lock release
             reader.releaseLock();
         }
     }
