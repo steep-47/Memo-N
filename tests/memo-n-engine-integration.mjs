@@ -123,7 +123,8 @@ const armRequest = async (type = 'normal', sourceName = 'deepseek', messages = [
         ...extras,
     };
     await run(events.CHAT_COMPLETION_SETTINGS_READY, request);
-    const contract = request.messages.find(message => message.role === 'system' && String(message.content).includes('[Memo-N native tableEdit'))?.content || '';\n    roundToken = contract.match(/memo-round="([^"]+)"/)?.[1];
+    contract = memoContract(request);
+    roundToken = contract.match(/memo-round="([^"]+)"/)?.[1];
     return request;
 };
 
