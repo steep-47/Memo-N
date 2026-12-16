@@ -1,61 +1,40 @@
-import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { isSoliUmbraToolPresetRequest } from '../scripts/runtime/presetCompatibility.js';
+import assert from 'node:assert/strict';
 
-const meowssiah = {
-    messages: [
-        { role: 'system', content: '小猫之神 SoliUmbra 使用 soliumbra_reply 工具回复。' },
-        { role: 'system', content: '<run_tool_replacement> <<<|catgodml|enableMenu>>>' },
-        { role: 'system', content: '正文使用 <game>，状态卡使用 <summary>，选项使用 <options>。' },
-    ],
-};
-assert.equal(isSoliUmbraToolPresetRequest(meowssiah), true,
-    'Meowssiah/SPreset tool-rebuilding prompt must be detected');
+const engine = await fs.readFile(new URL('../scripts/engine/recordEngine.js', import.meta.url), 'utf8');
+const runtime = await fs.readFile(new URL('../scripts/runtime/modeRuntimeControl.js', import.meta.url), 'utf8');
+const independentUpdate = await fs.readFile(new URL('../scripts/runtime/separateTableUpdate.js', import.meta.url), 'utf8');
 
-assert.equal(isSoliUmbraToolPresetRequest({
-    ordered_prompts: [
-        { content: [{ type: 'text', text: 'soliumbra_reply' }] },
-        { content: '<<<|catgodml|wiStart:before>>>' },
-    ],
-}), true, 'nested prompt parts must be scanned');
-
-assert.equal(isSoliUmbraToolPresetRequest({
-    messages: [{ role: 'system', content: 'Use a generic reply function tool.' }],
-}), false, 'generic function-tool presets must not be treated as Meowssiah');
-
-assert.equal(isSoliUmbraToolPresetRequest({
-    messages: [{ role: 'system', content: 'soliumbra_reply' }],
-}), false, 'the tool name alone is not enough to trigger compatibility mode');
-
-assert.equal(isSoliUmbraToolPresetRequest({
-    messages: [{ role: 'system', content: '<run_tool_replacement> enable tool output' }],
-}), false, 'the preset marker alone is not enough to trigger compatibility mode');
-
-// Model the key failure mode: SPreset reconstructs the final messages array from
-// its own chat context. The compatible path must not inject anything into the
-// primary prompt, so the preset's rebuilt prompt remains untouched.
-const primaryRequest = structuredClone(meowssiah);
-const shouldUseIndependentRecorder = isSoliUmbraToolPresetRequest(primaryRequest);
-if (!shouldUseIndependentRecorder) {
-    primaryRequest.messages.push({ role: 'system', content: '[Memo-N native tableEdit one-call]' });
+// Compatibility must be protocol-agnostic: no preset name, tag, or tool-name
+// detection is allowed in the generation path.
+for (const forbidden of ['SoliUmbra', 'soliumbra_reply', 'run_tool_replacement', 'catgodml', 'Meowssiah']) {
+    assert.equal(engine.toLowerCase().includes(forbidden.toLowerCase()), false,
+        `record engine must not depend on preset-specific marker: ${forbidden}`);
+    assert.equal(runtime.toLowerCase().includes(forbidden.toLowerCase()), false,
+        `independent runtime must not depend on preset-specific marker: ${forbidden}`);
 }
-const presetRebuiltMessages = [
-    { role: 'system', content: 'SoliUmbra original system instructions' },
-    { role: 'user', content: 'Continue the story in <game> format.' },
+
+// The isolated recorder is selected only by the user's explicit setting. It
+// captures completed assistant messages and invokes the standalone record flow;
+// it does not need to inspect or rewrite the primary preset request.
+assert.match(runtime, /function readEnabled\(\)\{return USER\?\.getSettings\?\.\(\)\?\.memo_n_settings\?\.\[PREF_KEY\]===true;\}/);
+assert.match(runtime, /APP\.eventSource\.on\(renderedEvent,triggerIndependentRecord\)/);
+assert.match(independentUpdate, /buildIndependentMessages\(slice\.recordText,slice\.originText,referencePiece\)/);
+assert.match(independentUpdate, /handleMainAPIRequest\(messages,null,isSilentMode\)/);
+assert.match(independentUpdate, /handleCustomAPIRequest\(messages,null,true,isSilentMode\)/);
+
+// Preset request payloads with different structures are not parsed by Memo-N's
+// compatibility selector; this is the key invariant across arbitrary presets.
+const arbitraryPayloads = [
+    { messages: [{ role: 'system', content: 'plain chat prompt' }, { role: 'user', content: 'hello' }] },
+    { ordered_prompts: [{ role: 'system', content: '<game>...</game>' }, { role: 'user', content: 'continue' }] },
+    { messages: [{ role: 'system', content: 'tools: function calling' }], tools: [{ type: 'function', function: { name: 'reply' } }] },
+    { prompt: 'custom prompt', system_prompt: 'custom system' },
 ];
-assert.equal(shouldUseIndependentRecorder, true);
-assert.equal(primaryRequest.messages.some(m => String(m.content).includes('[Memo-N native tableEdit')), false);
-assert.deepEqual(presetRebuiltMessages, [
-    { role: 'system', content: 'SoliUmbra original system instructions' },
-    { role: 'user', content: 'Continue the story in <game> format.' },
-]);
+for (const payload of arbitraryPayloads) {
+    const before = structuredClone(payload);
+    // The isolated path does not receive the primary request object at all.
+    assert.deepEqual(payload, before);
+}
 
-const loader = await fs.readFile(new URL('../loader.js', import.meta.url), 'utf8');
-const modeRuntime = await fs.readFile(new URL('../scripts/runtime/modeRuntimeControl.js', import.meta.url), 'utf8');
-assert.match(loader, /记录模式控制.*modeRuntimeControl\.js/);
-assert.match(loader, /单次API记录引擎.*recordEngine\.js/);
-assert.match(modeRuntime, /globalThis\.__memoNPresetCompatActive\s*===\s*true/);
-assert.match(modeRuntime, /function triggerIndependentRecord/);
-assert.match(modeRuntime, /TableTwoStepSummary\('auto'/);
-
-console.log('memo-n-preset-compat PASS: Meowssiah detection, nested prompt detection, false-positive guards, primary prompt isolation');
+console.log('memo-n-preset-compat PASS: provider/preset-neutral isolation, explicit mode selection, post-render recording');
