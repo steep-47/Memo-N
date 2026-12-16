@@ -52,13 +52,6 @@
         在这里可以调整分步填表的相关参数
     </div>
     <div class="dataTable_tablePrompt_list">
-        <div class="checkbox flex-container" style="margin-bottom: 10px;">
-            <input type="checkbox" id="memo-independent-api-switch">
-            <span>预设隔离模式（独立记录 API）</span>
-        </div>
-        <small style="display:block; margin-bottom: 14px;">
-            开启后，Memo-N 不向主回复请求追加记忆标签或记录指令；等预设正常生成并显示回复后，再使用独立记录请求更新七表。适用于复杂提示词、工具调用、JSON/XML 等结构化输出预设。会额外产生一次记录 API 请求。
-        </small>
         <label for="separateReadContextLayers">上下文层数</label><small> (控制分步填表读取的上下文层数，最少1轮)</small>
         <input type="number" id="separateReadContextLayers" class="margin0 text_pole" style="margin-bottom: 20px; width: 80px;" min="1" step="1" value="1" required/>
         <label for="step_by_step_user_prompt">分步填表提示词</label><small> (用于分步填表时的提示词)</small>
