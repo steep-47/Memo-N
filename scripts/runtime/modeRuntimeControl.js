@@ -12,12 +12,10 @@ let pendingRoleGeneration={generationType:'normal',baseMes:''};
 
 function readEnabled(){return USER?.getSettings?.()?.memo_n_settings?.[PREF_KEY]===true;}
 function copyHashSheets(value){try{return BASE.copyHashSheets(value);}catch(_){try{return structuredClone(value);}catch(error){console.error('[Memo] 无法复制Swipe表格快照',error);return null;}}}
-function forceNormalMode(){if(readEnabled()&&USER?.tableBaseSetting)USER.tableBaseSetting.step_by_step=false;}
-function preparePromptMode(){if(readEnabled()&&USER?.tableBaseSetting)USER.tableBaseSetting.step_by_step=true;}
 function tableEditMatches(text){const regex=/<tableEdit>(.*?)<\/tableEdit>/gs;const matches=[];let match;while((match=regex.exec(String(text??'')))!==null)matches.push(match[1]);return matches;}
 function snapshotFor(chat,id){return chat?.swipe_info?.[id]?.extra?.memo_n_swipe_hash_sheets||chat?.swipe_info?.[id]?.memo_n_swipe_hash_sheets||null;}
 function restoreCurrentStrictSnapshot(chatId){if(!readEnabled())return;const chat=USER?.getContext?.()?.chat?.[chatId];if(!chat||chat.is_user===true)return;const id=Number(chat?.swipe_id);const snapshot=Number.isInteger(id)&&id>=0?snapshotFor(chat,id):null;if(!snapshot)return;const chatSnapshot=copyHashSheets(snapshot);const extraSnapshot=copyHashSheets(snapshot);if(!chatSnapshot||!extraSnapshot)return;const result=restoreMemoSnapshot(chatSnapshot);if(!result.ok){console.warn('[Memo] 独立模式恢复严格Swipe快照失败，已回滚恢复动作',result.error);return;}chat.memo_n_hash_sheets=chatSnapshot;if(!chat.extra||typeof chat.extra!=='object')chat.extra={};chat.extra.memo_n_swipe_hash_sheets=extraSnapshot;try{repairMissingColumnsBeforeCleanup({notify:false,piece:chat});}catch(error){console.error('[Memo] 独立模式Swipe快照表头修复失败，已保留恢复后的原快照',error);}chat.tableEditMatches=tableEditMatches(chat.mes);console.log(`[Memo] 独立模式渲染前恢复严格Swipe快照：message=${chatId} swipe=${id}`);}
-function beforeRendered(chatId){forceNormalMode();restoreCurrentStrictSnapshot(chatId);}
+function beforeRendered(chatId){restoreCurrentStrictSnapshot(chatId);}
 function isAppendGeneration(type){const value=String(type??'').toLowerCase();return value==='continue'||value==='append'||value==='appendfinal';}
 function captureGeneration(type,_params,dryRun){if(dryRun)return;const value=String(type??'normal').toLowerCase();if(value==='quiet'||value==='impersonate')return;const chat=USER?.getContext?.()?.chat;const last=Array.isArray(chat)&&chat.length?chat[chat.length-1]:null;pendingRoleGeneration={generationType:value,baseMes:isAppendGeneration(value)&&last?.is_user!==true?String(last?.mes??''):''};}
 function visibleMes(chat){return String(chat?.mes??'').replace(/<tableEdit>[\s\S]*?<\/tableEdit>/gi,'').trim();}
@@ -42,9 +40,9 @@ function startIndependentJob(job){
     markAttempted(chat,job.token);
     independentRunActive=true;
     activeJob=job;
-    const options={...job.generationInfo,targetPiece:chat,todoChats:job.todoChats,expectedVisible:job.visible,forceFull:job.forceFull};
+    const options={...job.generationInfo,targetPiece:chat,todoChats:job.todoChats,expectedVisible:job.visible,forceFull:job.forceFull,forceIndependent:true};
     let task;
-    try{USER.tableBaseSetting.step_by_step=true;task=TableTwoStepSummary('auto',options);}catch(error){independentRunActive=false;activeJob=null;forceNormalMode();console.error('[Memo] 独立记录 API 启动失败:',error);EDITOR.warning(`独立记录未启动：${error?.message||error}`);drainQueue();return;}finally{forceNormalMode();}
+    try{task=TableTwoStepSummary('auto',options);}catch(error){independentRunActive=false;activeJob=null;console.error('[Memo] 独立记录 API 启动失败:',error);EDITOR.warning(`独立记录未启动：${error?.message||error}`);drainQueue();return;}
 
     Promise.resolve(task)
         .then(result=>{
@@ -54,7 +52,7 @@ function startIndependentJob(job){
             console.warn('[Memo] 独立记录 API：本版本未完成写入；为避免重复扣费不会自动重试同一版本');EDITOR.warning('独立记录未完成：本轮未成功写入。不会自动重试；可手动立即填表或重新生成。');
         })
         .catch(error=>{console.error('[Memo] 独立记录 API 执行异常:',error);EDITOR.warning(`独立记录执行异常：${error?.message||error}。不会自动重试。`);})
-        .finally(()=>{independentRunActive=false;activeJob=null;forceNormalMode();drainQueue();});
+        .finally(()=>{independentRunActive=false;activeJob=null;drainQueue();});
 }
 
 function triggerIndependentRecord(chatId,forcedInfo=null){
@@ -69,8 +67,7 @@ function triggerIndependentRecord(chatId,forcedInfo=null){
 }
 
 const startedEvent=APP.event_types.GENERATION_STARTED;if(startedEvent)APP.eventSource.on(startedEvent,captureGeneration);
-const promptEvent=APP.event_types.CHAT_COMPLETION_PROMPT_READY;const renderedEvent=APP.event_types.CHARACTER_MESSAGE_RENDERED;
-APP.eventSource.on(promptEvent,preparePromptMode);APP.eventSource.on(renderedEvent,beforeRendered);APP.eventSource.on(renderedEvent,triggerIndependentRecord);
-if(typeof APP.eventSource.makeFirst==='function'){APP.eventSource.makeFirst(promptEvent,preparePromptMode);APP.eventSource.makeFirst(renderedEvent,beforeRendered);}if(typeof APP.eventSource.makeLast==='function')APP.eventSource.makeLast(renderedEvent,triggerIndependentRecord);
-forceNormalMode();
+const renderedEvent=APP.event_types.CHARACTER_MESSAGE_RENDERED;
+APP.eventSource.on(renderedEvent,beforeRendered);APP.eventSource.on(renderedEvent,triggerIndependentRecord);
+if(typeof APP.eventSource.makeFirst==='function'){APP.eventSource.makeFirst(renderedEvent,beforeRendered);}if(typeof APP.eventSource.makeLast==='function')APP.eventSource.makeLast(renderedEvent,triggerIndependentRecord);
 console.log('[Memo] 独立记录 API：统一使用separateTableUpdate memon82实例｜消息版本绑定队列 + 同消息并发完整重算 + stale丢弃 + Swipe快照');
