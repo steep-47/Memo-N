@@ -28,8 +28,8 @@ assert.ok(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'c
     'CSV output must preserve original cell data');
 assert.ok(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'markdown', skipTop: false }).includes(payload),
     'Markdown output must preserve original cell data');
-assert.ok(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'json', skipTop: false }).includes(payload),
-    'JSON output must preserve original cell data');
+const jsonOutput = JSON.parse(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'json', skipTop: false }));
+assert.equal(jsonOutput[0]['字段'], payload, 'JSON output must preserve original cell data');
 
 const simpleTarget = {
     config: { useCustomStyle: true, selectedCustomStyleKey: 'default', customStyles: { default: { mode: 'simple', replace: '$A1' } } },
