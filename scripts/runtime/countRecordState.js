@@ -36,6 +36,15 @@ export function putRound(state, piece, text, priorId = null, allowNew = true) {
     state.pending.push({ id: next, revision: 0, text: String(text) });
     return true;
 }
+// Reconcile only after an actual deletion event, using persistent round IDs.
+// The monotonic ID allocator and already committed memories are not rolled back.
+export function removeDeletedRounds(state, chat, protectedId = null) {
+    if (!state || !Array.isArray(chat)) return 0;
+    const live = new Set(chat.filter(piece => piece?.is_user === false).map(roundId));
+    const before = state.pending.length;
+    state.pending = state.pending.filter(item => item.id === protectedId || live.has(item.id));
+    return before - state.pending.length;
+}
 export function snapshotBatch(state) {
     return state.pending.map(item => ({ ...item }));
 }

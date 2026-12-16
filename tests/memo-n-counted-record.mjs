@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { countState, putRound, snapshotBatch, acknowledgeBatch, batchText, countInterval } from '../scripts/runtime/countRecordState.js';
+import { countState, putRound, snapshotBatch, acknowledgeBatch, batchText, countInterval, removeDeletedRounds, roundId } from '../scripts/runtime/countRecordState.js';
 const metadata = {};
 let ledger = countState(metadata);
 const a = {}, b = {};
@@ -24,4 +24,43 @@ assert.equal(putRound(ledger,a,'committed old swipe'),false);
 assert.equal(ledger.pending.length,1);
 acknowledgeBatch(ledger,snapshotBatch(ledger),{table:[]});
 assert.equal(ledger.pending.length,0);
-console.log('counted record: persistence, revision, deletion-independent queue and acknowledgement PASS');
+// Deleting committed history does not reduce the current pending counter.
+const pendingLedger = countState({});
+const history = { is_user: false };
+putRound(pendingLedger, history, 'committed history');
+acknowledgeBatch(pendingLedger, snapshotBatch(pendingLedger), { table: [] });
+const pending = Array.from({ length: 4 }, (_, i) => {
+    const piece = { is_user: false };
+    putRound(pendingLedger, piece, 'pending ' + (i + 1));
+    return piece;
+});
+assert.equal(removeDeletedRounds(pendingLedger, pending), 0);
+assert.equal(pendingLedger.pending.length, 4);
+// Explicit delete followed by a new send: 4 -> 3 -> 4, never 5.
+const deletedId = roundId(pending.pop());
+assert.equal(removeDeletedRounds(pendingLedger, pending), 1);
+assert.equal(pendingLedger.pending.length, 3);
+const replacement = { is_user: false };
+putRound(pendingLedger, replacement, 'edited replacement');
+pending.push(replacement);
+assert.equal(pendingLedger.pending.length, 4);
+assert.notEqual(roundId(replacement), deletedId);
+assert.ok(!batchText(snapshotBatch(pendingLedger)).includes('pending 4'));
+// Internal regenerate deletion: retain the same round until replacement.
+const regenerating = pending.pop();
+const regenerateId = roundId(regenerating);
+assert.equal(removeDeletedRounds(pendingLedger, pending, regenerateId), 0);
+assert.equal(pendingLedger.pending.length, 4);
+const regenerated = { is_user: false };
+assert.equal(putRound(pendingLedger, regenerated, 'regenerated replacement', regenerateId, false), true);
+pending.push(regenerated);
+assert.equal(roundId(regenerated), regenerateId);
+assert.equal(pendingLedger.pending.length, 4);
+assert.ok(!batchText(snapshotBatch(pendingLedger)).includes('edited replacement'));
+// Failed regenerate or bulk deletion removes only absent pending identities.
+pending.pop();
+pending.pop();
+assert.equal(removeDeletedRounds(pendingLedger, pending), 2);
+assert.equal(pendingLedger.pending.length, 2);
+assert.deepEqual(pendingLedger.baseline, { table: [] });
+console.log('counted record: persistence, revision, explicit deletion, regenerate protection and acknowledgement PASS');

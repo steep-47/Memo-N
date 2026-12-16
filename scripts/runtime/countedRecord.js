@@ -1,6 +1,6 @@
 import { APP, BASE, EDITOR, USER } from '../../core/manager.js';
 import { TableTwoStepSummary } from './separateTableUpdate.js?v=memon82';
-import { COUNT_KEY, countState, countInterval, roundId, putRound, snapshotBatch, acknowledgeBatch, batchText } from './countRecordState.js';
+import { COUNT_KEY, countState, countInterval, roundId, putRound, removeDeletedRounds, snapshotBatch, acknowledgeBatch, batchText } from './countRecordState.js';
 
 const PREF_KEY = 'independent_record_api_enabled';
 let generation = null;
@@ -84,6 +84,32 @@ async function updatePendingSwipe(chatId) {
         await USER.saveChat();
     }
 }
+async function reconcileDeletion(protectRegeneration = true) {
+    const ctx = context(), chat = ctx?.chat;
+    const ledger = ctx?.chatMetadata?.[COUNT_KEY];
+    if (!ledger || !Array.isArray(chat)) return;
+    const job = generation;
+    // SillyTavern emits MESSAGE_DELETED during a normal regenerate, after
+    // GENERATION_STARTED and before the replacement assistant message exists.
+    const protectedId = protectRegeneration && job?.chat === chat && job.kind === 'regenerate'
+        ? job.baseId : null;
+    if (protectedId != null && !chat.some(piece => roundId(piece) === protectedId)) job.deletedBase = true;
+    const removed = removeDeletedRounds(ledger, chat, protectedId);
+    updateStatus();
+    if (!removed) return;
+    try { await USER.saveChat(); }
+    catch (error) { EDITOR.warning('计数回退保存失败：' + (error?.message || error)); return; }
+    if (context()?.chat === chat && enabled()) {
+        EDITOR.success(`Memo-N：计数 -${removed}，当前计数 ${ledger.pending.length}/${countInterval(USER.tableBaseSetting.count_record_interval)} 轮`, '', 2500);
+    }
+}
+async function finishDeletedRegeneration() {
+    // Successful replacements are already consumed by captureRendered.
+    // If regeneration ended without a replacement, discard its deleted round.
+    if (!generation?.deletedBase || generation.chat !== context()?.chat) return;
+    generation = null;
+    await reconcileDeletion(false);
+}
 export async function flushCountedRecord(manual = false) {
     if (!enabled()) return null;
     const ctx = context(), chat = ctx?.chat, ledger = state();
@@ -129,6 +155,8 @@ export function installCountedRecord() {
     APP.eventSource.makeLast?.(events.CHARACTER_MESSAGE_RENDERED, captureRendered);
     if (events.MESSAGE_SWIPED) APP.eventSource.on(events.MESSAGE_SWIPED, updatePendingSwipe);
     if (events.MESSAGE_EDITED) APP.eventSource.on(events.MESSAGE_EDITED, updatePendingSwipe);
+    if (events.MESSAGE_DELETED) APP.eventSource.on(events.MESSAGE_DELETED, () => reconcileDeletion(true));
+    if (events.GENERATION_ENDED) APP.eventSource.on(events.GENERATION_ENDED, finishDeletedRegeneration);
     if (events.CHAT_CHANGED) APP.eventSource.on(events.CHAT_CHANGED, () => { generation = null; updateStatus(); });
     updateStatus();
 }
