@@ -374,3 +374,24 @@ const finishing = complete(2);
 setTimeout(() => { latest.mes = tableEdit(formatted); }, 20);
 await finishing;
 if (latest.mes !== formatted || executeCalls.length !== oldCount + 1) throw Error('delayed formatted reply lost');
+
+// Exercise the downstream settings listeners in loader order as well.
+for (const name of ['continuityAuditRules', 'identityExpectedPromptGuard']) {
+    const code = (await fs.readFile(new URL('../scripts/runtime/' + name + '.js', import.meta.url), 'utf8'))
+        .replace(/^import .*;$/gm, '');
+    const mock = `const { APP, USER } = globalThis.__memoNMocks;
+        const defaultSettings = {}, JSON5 = JSON, RECORD_SEMANTICS_RULE = 'rule';
+        const normalizeLegacyRecordSemantics = value => value;
+        const setTimeout = () => {};`;
+    await import('data:text/javascript;base64,' + Buffer.from(mock + '\n' + code).toString('base64'));
+}
+for (const extras of [{ tool_choice: 'required' }, { response_format: { type: 'json_schema' } }]) {
+    const payload = { messages: [{ role: 'user', content: 'keep this' }], ...extras };
+    const snapshot = JSON.stringify(payload);
+    await run(events.GENERATION_STARTED, 'normal', {}, false);
+    await run(events.CHAT_COMPLETION_SETTINGS_READY, payload);
+    if (JSON.stringify(payload) !== snapshot) throw Error('downstream guard changed mandatory output request');
+}
+const regular = await armRequest();
+if (!roundToken || regular.messages.filter(m => m.content.includes('[Memo-N对象核对输出硬约束')).length !== 1)
+    throw Error('normal request lost its record guard');
