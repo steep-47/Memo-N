@@ -160,8 +160,30 @@ function validHistoryRecordBlock(value) {
 }
 
 function inject(data) {
-    if (!armed || !active() || !data || typeof data !== 'object') return;
+    if (!armed || !data || typeof data !== 'object') return;
 
+    // Presets such as Meowssiah rebuild the final request and force their own
+    // function-tool output pipeline after CHAT_COMPLETION_SETTINGS_READY. The
+    // injected system contract and last-user reminder would be discarded. Leave
+    // the primary prompt untouched and hand this turn to the independent recorder.
+    if (isSoliUmbraToolPresetRequest(data.messages)) {
+        const setting = USER?.tableBaseSetting;
+        const eligible = setting?.isExtensionAble !== false
+            && setting?.isAiReadTable !== false
+            && setting?.isAiWriteTable !== false
+            && setting?.injection_mode !== 'injection_off'
+            && setting?.step_by_step !== true
+            && !independentEnabled();
+        armed = null;
+        pending = null;
+        if (eligible) {
+            globalThis.__memoNPresetCompatActive = true;
+            console.info('[Memo-N][preset-compat] 检测到SoliUmbra/SPreset工具重建管线：跳过主回复提示词注入，改用回复结束后的独立记录API');
+        }
+        return;
+    }
+
+    if (!active()) return;
     const context = USER.getContext?.();
     const base = lastAssistant();
     pending = {
