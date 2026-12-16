@@ -44,6 +44,7 @@ const context = {
     processApiKey(key) { return { encryptedResult: 'ENC:' + key }; },
     generateDeviceId() { return 'device-test'; },
     apiIdentity() { return 'verified-profile-test'; },
+    URL,
     validateApiBaseUrl(value) {
         const url = new URL(value);
         const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
