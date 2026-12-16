@@ -85,8 +85,9 @@ source = source
     .replace("import { APP, BASE, EDITOR, USER } from '../../core/manager.js';",
         'const { APP, BASE, EDITOR, USER } = globalThis.__memoNEngineMocks;')
     .replace("import { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } from '../runtime/safeTableExecutor.js?v=memon92';",
-    .replace("import { appendSystemInstruction } from '../../services/llmRequestAdapter.js';", 'const { appendSystemInstruction } = globalThis.__memoNEngineMocks;')
         'const { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } = globalThis.__memoNEngineMocks;')
+    .replace("import { appendSystemInstruction } from '../../services/llmRequestAdapter.js';",
+        'const { appendSystemInstruction } = globalThis.__memoNEngineMocks;')
     .replace(/^import \{\s*changesToStrictCalls,[\s\S]*?\} from '\.\/recordEnvelope\.js\?v=memon85';/m,
         'const { changesToStrictCalls, parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope } = globalThis.__memoNEngineMocks;');
 await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
