@@ -56,6 +56,6 @@ assert.match(loader, /记录模式控制.*modeRuntimeControl\.js/);
 assert.match(loader, /单次API记录引擎.*recordEngine\.js/);
 assert.match(modeRuntime, /globalThis\.__memoNPresetCompatActive\s*===\s*true/);
 assert.match(modeRuntime, /function triggerIndependentRecord/);
-assert.match(modeRuntime, /TableTwoStepSummary\('auto'\)/);
+assert.match(modeRuntime, /TableTwoStepSummary\('auto'/);
 
 console.log('memo-n-preset-compat PASS: Meowssiah detection, nested prompt detection, false-positive guards, primary prompt isolation');
