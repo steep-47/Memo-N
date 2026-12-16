@@ -1,5 +1,6 @@
 import { APP, BASE, EDITOR, USER } from '../../core/manager.js';
 import { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } from '../runtime/safeTableExecutor.js?v=memon92';
+import { isSoliUmbraToolPresetRequest } from '../runtime/presetCompatibility.js?v=memon01';
 import {
     changesToStrictCalls,
     parseRecordEnvelope,
