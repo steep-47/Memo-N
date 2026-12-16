@@ -1,5 +1,6 @@
 import { APP, BASE, EDITOR, USER } from '../../core/manager.js';
 import { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } from '../runtime/safeTableExecutor.js?v=memon92';
+import { appendSystemInstruction } from '../../services/llmRequestAdapter.js';
 import {
     changesToStrictCalls,
     parseRecordEnvelope,
@@ -142,26 +143,15 @@ ${liveColumnMap()}
 - 本轮标识必须原样填写：${token}。记录块仅附带记录，不改变预设正文结构。函数调用全部放在同一个HTML注释内，不使用Markdown代码围栏，不解释记录块。`;
 }
 
-function reinforceLastUser(messages, token) {
-    if (!Array.isArray(messages)) return false;
-    const reminder = `\n\n[Memo-N：保持预设正文格式；完成正文后在非思考区域附带唯一tableEdit记录块，开始标签必须携带memo-round="${token}"。块内只能是实际操作或经逐表核对的NO_CHANGE，不得抄写格式说明。单XML根节点时放在根节点内部末尾；updateRow固定4参数、deleteRow固定3参数，表2/4/5的最后参数抄本轮对象映射。]`;
-    for (let index = messages.length - 1; index >= 0; index--) {
-        const message = messages[index];
-        if (message?.role !== 'user' || typeof message.content !== 'string') continue;
-        message.content = `${message.content.trimEnd()}${reminder}`;
-        return true;
-    }
-    return false;
-}
-
 function validHistoryRecordBlock(value) {
     const text = String(value ?? '').trim();
     return /^<tableEdit\b[^>]*>[\s\S]*<\/tableEdit>$/i.test(text) ? text : '';
 }
 
 function inject(data) {
-    if (!armed || !active() || !data || typeof data !== 'object') return;
+    if (!armed || !data || typeof data !== 'object') return;
 
+    if (!active()) return;
     const context = USER.getContext?.();
     const base = lastAssistant();
     pending = {
@@ -177,14 +167,20 @@ function inject(data) {
     };
     armed = null;
 
-    if (Array.isArray(data.messages)) {
-        data.messages = data.messages.filter(message => !String(message?.content ?? '').includes(MARKER));
-        reinforceLastUser(data.messages, pending.token);
-        data.messages.push({ role: 'system', content: recordContract(pending.token) });
+    const adapted = appendSystemInstruction(data, recordContract(pending.token), MARKER);
+    if (!adapted.ok) {
+        pending = null;
+        console.warn('[Memo-N] 本轮跳过原生记录注入；未修改预设请求。', adapted.reason);
+        if (adapted.conflict) {
+            EDITOR.warning('Memo-N：当前请求强制工具调用或JSON输出，本轮跳过单次记录，正文请求保持不变。可使用现有独立记录API模式；不会自动增加API请求。');
+        }
+        return;
     }
 
-    // Preserve preset/API structured-output settings instead of silently replacing them.
-    console.log('[Memo-N] 已接管本轮一次API：原生tableEdit记录块 + 正常正文');
+    // Preserve the preset's original messages, multimodal content, tools and
+    // structured-output configuration. Add only one system instruction before
+    // the final user message; never rewrite the user's content.
+    console.log(`[Memo-N] 通用请求适配完成（${adapted.key}）：保留原预设结构并附加独立记录约束`);
 }
 
 function syncSwipe(chat) {
@@ -344,7 +340,7 @@ async function waitForCompleteEnvelope(chat, job, appendMode) {
 
     for (let attempt = 0; attempt < 25; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 120));
-        if (job.session && USER?.getContext?.()?.chat !== job.session) return { ...selected, detached: true };
+        if (pending !== job || (job.session && USER?.getContext?.()?.chat !== job.session)) return { ...selected, detached: true };
         const latest = selectEnvelope(chat, job, appendMode);
         if (latest.fingerprint === selected.fingerprint) continue;
         selected = latest;
@@ -365,17 +361,39 @@ async function unpack(chatId) {
 
     let current = String(chat.mes ?? '');
     const isAppend = appendType(job.type) && job.base === chat && job.baseMes && current.startsWith(job.baseMes);
+    const swipe = chat.swipe_id;
     const waited = await waitForCompleteEnvelope(chat, job, isAppend);
-    if (waited.detached) { pending = null; return false; }
+    // A formatter may finish after a new round, a swipe, or a message replacement.
+    // An obsolete waiter must never consume the next round's pending token.
+    if (pending !== job) return false;
+    if (waited.detached || USER.getContext?.()?.chat !== job.session
+        || job.session?.[chatId] !== chat || chat.swipe_id !== swipe
+        || String(chat.mes ?? '') !== waited.current || !active()) {
+        pending = null;
+        return false;
+    }
 
     current = waited.current;
     const envelope = waited.envelope;
     pending = null;
 
     if (!envelope.ok) {
-        await preserveFailureBaseline(chatId, chat, isAppend);
-        setStatus(chat, { changes: [] }, { ok: false, error: envelope.error });
-        EDITOR.warning(`Memo-N记录未写入：${envelope.error}。正文已保留，不会自动重试。`);
+        if (!chat.extra || typeof chat.extra !== 'object') chat.extra = {};
+        chat.extra.memo_n_record_failure = {
+            raw: envelope.rawTableEdit || envelope.raw || current,
+            error: String(envelope.error || 'AI记录格式无效'),
+        };
+        delete chat.extra.memo_n_record_block;
+        const failedSwipe = chat.swipe_info?.[Number(chat.swipe_id)];
+        if (failedSwipe?.extra) delete failedSwipe.extra.memo_n_record_block;
+
+        const baselineSaved = await preserveFailureBaseline(chatId, chat, isAppend);
+        const failureError = baselineSaved
+            ? envelope.error
+            : `${envelope.error}；失败基线保存失败，请勿继续自动整理`;
+        chat.extra.memo_n_record_failure.error = String(failureError || 'AI记录格式无效');
+        setStatus(chat, { changes: [] }, { ok: false, error: failureError });
+        EDITOR.warning(`Memo-N记录未写入：${failureError}。正文已保留，不会自动重试。`);
         return false;
     }
 
@@ -517,4 +535,3 @@ APP.eventSource.on(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
 APP.eventSource.makeLast?.(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
 
 console.log('[Memo-N] 单次API原生tableEdit记录引擎已加载');
-

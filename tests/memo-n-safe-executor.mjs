@@ -49,6 +49,10 @@ class MockSheet {
     }
 }
 
+let saveChatImpl = async () => true;
+let activeSession = [];
+let activePiece = null;
+
 const names = ['当前状态表','角色状态表','背包表','当前任务与约定表','人物主表','人物发展表','历史事件表'];
 const sheets = names.map(name => new MockSheet(name, ['第一列', '第二列']));
 const taskSheet = sheets[3];
@@ -59,13 +63,13 @@ globalThis.__memoNSafeMocks = {
         copyHashSheets: structuredClone,
         sheetsData: { context: [] },
     },
-    USER: { getChatPiece: () => ({ piece: {} }) },
+    USER: { getContext: () => ({ chat: activeSession }), getChatPiece: () => ({ piece: activePiece }), saveChat: (...args) => saveChatImpl(...args) },
     Cell: { CellAction: { editCell: 'editCell', insertDownRow: 'insertDownRow', deleteSelfRow: 'deleteSelfRow' } },
     JSON5: { parse: JSON.parse },
 };
 
 const module = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#memo-n-safe-executor`);
-const { parseMemoTableEdit, executeMemoTableEdit } = module;
+const { parseMemoTableEdit, executeMemoTableEdit, executeMemoTableEditAndSave } = module;
 
 let parsed = parseMemoTableEdit('deleteRow(3,0)\ninsertRow(3,{0:"采细辛柴胡"})');
 if (!parsed.ok || parsed.noChange || parsed.actions.length !== 1 || parsed.actions[0]?.type !== 'insert') {
@@ -281,3 +285,105 @@ backpack.rows.unshift(['失效','药材',0,'已耗尽']);
 backpack.columns[2] = '未知数量字段';
 if (depletedInventoryOperations(sheets)) throw Error('未知字段不得猜测删除');
 console.log('depleted inventory cleanup PASS: real executor deletes four stale rows, preserves partial/tool/unknown/ambiguous rows, idempotent');
+
+
+// External adapter persistence is transactional: a failed save restores the live
+// sheets and current swipe metadata, then attempts to persist the restored state.
+for (const sheet of sheets) sheet.rows = [];
+sheets[0].rows = [['原状态', '保持']];
+const externalPiece = {
+    swipe_id: 0,
+    extra: { memo_n_hash_sheets: { sentinel: 'before' }, other: 'keep' },
+    memo_n_hash_sheets: { sentinel: 'before' },
+    swipe_info: [{ memo_n_hash_sheets: { sentinel: 'swipe-before' } }],
+};
+let saveAttempts = 0;
+saveChatImpl = async () => {
+    saveAttempts++;
+    if (saveAttempts === 1) throw new Error('模拟磁盘保存失败');
+    return true;
+};
+const persisted = await executeMemoTableEditAndSave(
+    'updateRow(0,0,{0:"不应保留"},"")',
+    externalPiece,
+);
+saveChatImpl = async () => true;
+if (persisted.ok || !persisted.rollbackComplete || !persisted.rollbackPersisted ||
+    sheets[0].rows[0][0] !== '原状态' ||
+    externalPiece.memo_n_hash_sheets?.sentinel !== 'before' ||
+    externalPiece.extra?.other !== 'keep' ||
+    externalPiece.swipe_info?.[0]?.memo_n_hash_sheets?.sentinel !== 'swipe-before' ||
+    saveAttempts !== 2) {
+    throw new Error('外部接口保存失败后未完整恢复表格/聊天片段，或未尝试保存恢复状态');
+}
+console.log('external persistence rollback PASS: table data, swipe metadata, and restored-state persistence');
+
+// Two callers must not overlap their snapshot/mutate/save/rollback windows.
+for (const sheet of sheets) sheet.rows = [];
+sheets[0].rows = [['起始']];
+let releaseFirstSave;
+let markFirstSaveStarted;
+const firstSaveStarted = new Promise(resolve => { markFirstSaveStarted = resolve; });
+const firstSaveGate = new Promise(resolve => { releaseFirstSave = resolve; });
+let serializedSaveCount = 0;
+saveChatImpl = async () => {
+    serializedSaveCount++;
+    if (serializedSaveCount === 1) {
+        markFirstSaveStarted();
+        await firstSaveGate;
+    }
+    return true;
+};
+const firstEdit = executeMemoTableEditAndSave('updateRow(0,0,{0:"第一笔"},"")', externalPiece);
+const secondEdit = executeMemoTableEditAndSave('updateRow(0,0,{0:"第二笔"},"")', externalPiece);
+await firstSaveStarted;
+await Promise.resolve();
+if (sheets[0].rows[0][0] !== '第一笔' || serializedSaveCount !== 1) {
+    throw new Error('并发外部事务没有串行执行');
+}
+releaseFirstSave();
+const concurrentResults = await Promise.all([firstEdit, secondEdit]);
+saveChatImpl = async () => true;
+if (!concurrentResults.every(item => item.ok) || sheets[0].rows[0][0] !== '第二笔' || serializedSaveCount !== 2) {
+    throw new Error('串行事务结束后最终表格状态不正确');
+}
+console.log('external persistence serialization PASS: concurrent edits run sequentially without lost updates');
+
+// A failed save from chat A must never restore A's global table context over
+// chat B after the user switches chats while the persistence promise is pending.
+for (const sheet of sheets) sheet.rows = [];
+sheets[0].rows = [['聊天A原状态']];
+const chatAPiece = { swipe_id: 0, memo_n_hash_sheets: { sentinel: 'A-before' }, extra: { keep: 'A' } };
+const chatBPiece = { swipe_id: 0, memo_n_hash_sheets: { sentinel: 'B-before' }, extra: { keep: 'B' } };
+const chatASession = [chatAPiece];
+const chatBSession = [chatBPiece];
+activeSession = chatASession;
+activePiece = chatAPiece;
+globalThis.__memoNSafeMocks.BASE.sheetsData.context = [{ owner: 'chat-A', rows: [['A']] }];
+let rejectChatASave;
+let chatASaveStarted;
+const chatASaveStartedPromise = new Promise(resolve => { chatASaveStarted = resolve; });
+saveChatImpl = () => new Promise((_, reject) => {
+    rejectChatASave = reject;
+    chatASaveStarted();
+});
+const chatAEdit = executeMemoTableEditAndSave('updateRow(0,0,{0:"A临时修改"},"")', chatAPiece);
+await chatASaveStartedPromise;
+activeSession = chatBSession;
+activePiece = chatBPiece;
+globalThis.__memoNSafeMocks.BASE.sheetsData.context = [{ owner: 'chat-B', rows: [['B当前数据']] }];
+rejectChatASave(new Error('A chat save failed after switching to B'));
+const chatAResult = await chatAEdit;
+saveChatImpl = async () => true;
+if (chatAResult.ok || globalThis.__memoNSafeMocks.BASE.sheetsData.context[0]?.owner !== 'chat-B' ||
+    globalThis.__memoNSafeMocks.BASE.sheetsData.context[0]?.rows?.[0]?.[0] !== 'B当前数据') {
+    throw new Error('旧聊天A的失败回滚覆盖了新聊天B的全局表格上下文');
+}
+if (chatAPiece.memo_n_hash_sheets?.sentinel !== 'A-before') {
+    throw new Error('旧聊天消息自身的记忆快照元数据没有恢复');
+}
+if (chatAResult.rollbackPersisted !== false) {
+    throw new Error('切换聊天后旧事务不应对当前聊天B发起恢复保存');
+}
+console.log('cross-chat rollback isolation PASS: stale chat A rollback cannot overwrite chat B context');
+

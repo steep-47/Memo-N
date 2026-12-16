@@ -770,12 +770,12 @@ function snapshotPieceState(piece) {
     };
 }
 
-function restorePieceState(piece, state) {
+function restorePieceState(piece, state, restoreLiveContext = true) {
     if (!piece || !state) return;
     if (state.hadHash) piece.memo_n_hash_sheets = copyHash(state.hash);
     else delete piece.memo_n_hash_sheets;
     piece.extra = copyValue(state.extra) ?? {};
-    if (BASE.sheetsData) BASE.sheetsData.context = copyValue(state.contextSheets) ?? [];
+    if (restoreLiveContext && BASE.sheetsData) BASE.sheetsData.context = copyValue(state.contextSheets) ?? [];
     const id = state.swipeId;
     if (Number.isInteger(id) && id >= 0) {
         if (!Array.isArray(piece.swipe_info)) piece.swipe_info = [];
@@ -825,6 +825,93 @@ function canonicalRecordBlock(parsed) {
         return `updateRow(${table},${action.rowIndex},${json(action.data)},${expected})`;
     });
     return `<tableEdit><!--\n${calls.join('\n')}\n--></tableEdit>`;
+}
+
+
+// External callers need the same atomic guarantee as the internal table executor:
+// if chat persistence fails after the in-memory edit, restore both sheet data and
+// the current swipe's Memo-N metadata before reporting failure.
+async function executeMemoTableEditAndSaveUnlocked(raw, piece = null) {
+    const targetPiece = piece || USER.getChatPiece?.()?.piece;
+    if (!targetPiece) {
+        return { ok:false, changed:false, noChange:false, count:0, error:'无法获取当前聊天片段，未保存' };
+    }
+
+    const transactionChat = USER.getContext?.()?.chat;
+    const transactionCurrentPiece = USER.getChatPiece?.()?.piece;
+    const transactionSwipeId = Number(transactionCurrentPiece?.swipe_id ?? -1);
+    let liveSnapshots;
+    let pieceState;
+    try {
+        liveSnapshots = snapshotSheets(new Set(BASE.getChatSheets?.() ?? []));
+        pieceState = snapshotPieceState(targetPiece);
+    } catch (error) {
+        return { ok:false, changed:false, noChange:false, count:0, error:`建立持久化事务快照失败：${error?.message || error}` };
+    }
+
+    const result = executeMemoTableEdit(raw, targetPiece);
+    if (!result.ok) return result;
+
+    try {
+        if (typeof USER.saveChat !== 'function') throw new Error('当前酒馆环境不支持保存聊天');
+        const saved = await USER.saveChat();
+        if (saved === false) throw new Error('酒馆未能保存聊天数据');
+        return result;
+    } catch (saveError) {
+        // The active chat and swipe are global Tavern state. A save may reject
+        // after the user has switched chats/swipes; never roll an old transaction's
+        // sheet snapshots back into the newly active context.
+        const currentChat = USER.getContext?.()?.chat;
+        const currentPiece = USER.getChatPiece?.()?.piece;
+        const contextStillCurrent = currentChat === transactionChat
+            && currentPiece === transactionCurrentPiece
+            && Number(currentPiece?.swipe_id ?? -1) === transactionSwipeId;
+
+        const rollbackFailures = contextStillCurrent ? rollbackSnapshots(liveSnapshots) : [];
+        restorePieceState(targetPiece, pieceState, contextStillCurrent);
+
+        // Persist the restored state only if the original chat and swipe are still
+        // active. Otherwise USER.saveChat() would target the user's new chat.
+        let rollbackSaveError = null;
+        if (contextStillCurrent) {
+            try {
+                const restored = await USER.saveChat();
+                if (restored === false) throw new Error('酒馆未能保存恢复后的聊天数据');
+            } catch (error) {
+                rollbackSaveError = error;
+            }
+        }
+
+        const details = [
+            `聊天保存失败：${saveError?.message || saveError}`,
+            contextStillCurrent
+                ? '已恢复当前页面中的表格与聊天片段状态'
+                : '检测到聊天或Swipe已切换，已恢复旧消息片段元数据，并跳过全局表格回滚及当前聊天的恢复保存',
+            rollbackFailures.length ? `表格回滚异常：${rollbackFailures.join('；')}` : '',
+            rollbackSaveError ? `恢复状态再次保存失败：${rollbackSaveError?.message || rollbackSaveError}` : '',
+        ].filter(Boolean);
+        return {
+            ok:false,
+            changed:false,
+            noChange:false,
+            count:0,
+            error:details.join('；'),
+            rollbackComplete:contextStillCurrent && rollbackFailures.length === 0,
+            rollbackPersisted:contextStillCurrent && !rollbackSaveError,
+        };
+    }
+}
+
+// Serialize external persistence transactions so concurrent adapters cannot
+// snapshot and roll back one another's in-flight table edits.
+let externalPersistenceQueue = Promise.resolve();
+export function executeMemoTableEditAndSave(raw, piece = null) {
+    const task = externalPersistenceQueue.then(
+        () => executeMemoTableEditAndSaveUnlocked(raw, piece),
+        () => executeMemoTableEditAndSaveUnlocked(raw, piece),
+    );
+    externalPersistenceQueue = task.then(() => undefined, () => undefined);
+    return task;
 }
 
 export function executeMemoTableEdit(raw, piece = null) {

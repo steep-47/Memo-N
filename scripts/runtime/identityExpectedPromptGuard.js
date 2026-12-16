@@ -23,7 +23,7 @@ function lastUserIndex(messages) {
 }
 
 function extractRecordContract(messages) {
-    const index = messages.findIndex(message => String(message?.content ?? '').includes(RECORD_MARK));
+    const index = messages.findIndex(message => message?.role === 'system' && typeof message.content === 'string' && message.content.startsWith(RECORD_MARK));
     if (index < 0) return null;
     return messages.splice(index, 1)[0] ?? null;
 }
@@ -38,6 +38,9 @@ function normalizeSystemRules(messages) {
 function inject(data) {
     if (!active() || !Array.isArray(data?.messages)) return;
 
+    // Only follow a native record contract actually injected for this request.
+    if (!data.messages.some(message => message?.role === 'system'
+        && typeof message.content === 'string' && message.content.startsWith(RECORD_MARK))) return;
     data.messages = normalizeSystemRules(data.messages)
         .filter(message => !OLD_MARK_RE.test(String(message?.content ?? '')));
     const contract = extractRecordContract(data.messages);

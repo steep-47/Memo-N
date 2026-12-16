@@ -11,7 +11,8 @@ function assert(condition, message) {
 assert(engine.includes("const MARKER = '[Memo-N native tableEdit one-call v1]'"), '正常记录未恢复memon72原生tableEdit单API协议');
 assert(engine.includes("console.log('[Memo-N] 单次API原生tableEdit记录引擎已加载')"), '缺少memon72稳定记录引擎标记');
 assert(engine.includes('token: globalThis.crypto.randomUUID()'), '缺少本轮独立标识');
-assert(engine.includes('reinforceLastUser'), '缺少本轮输出格式锚定');
+assert(engine.includes('appendSystemInstruction'), '缺少通用请求适配器');
+assert(!engine.includes('reinforceLastUser'), '不得改写最后用户消息内容');
 assert(engine.includes("parseRelayTableEditEnvelope(content, '', job.token)"), '缺少原生tableEdit解析');
 assert(!engine.includes('DEEPSEEK_REPLY_PREFIX'), '稳定链不得重新加入DeepSeek prefix');
 assert(!engine.includes('isNativeDeepSeek'), '稳定链不得重新加入DeepSeek prefix路由');
