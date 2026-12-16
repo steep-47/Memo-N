@@ -76,6 +76,10 @@ const validator = {
             return { valid: false, error: '编辑指令必须是非空字符串' };
         }
 
+        if (editString.length > 256 * 1024) {
+            return { valid: false, error: '编辑指令超过 256 KB，已拒绝处理' };
+        }
+
         // 检查是否包含有效的操作函数
         const validOperations = ['insertRow', 'updateRow', 'deleteRow'];
         const hasValidOperation = validOperations.some(op => editString.includes(op));
@@ -101,7 +105,7 @@ const validator = {
             return { valid: false, error: `无效的操作类型: ${type}` };
         }
 
-        if (typeof tableIndex !== 'number' || tableIndex < 0) {
+        if (!Number.isSafeInteger(tableIndex) || tableIndex < 0) {
             return { valid: false, error: `无效的表格索引: ${tableIndex}` };
         }
 
@@ -109,11 +113,11 @@ const validator = {
             return { valid: false, error: 'insert 操作必须包含 data 字段' };
         }
 
-        if (type === 'update' && (!operation.data || typeof operation.rowIndex !== 'number')) {
+        if (type === 'update' && (!operation.data || !Number.isSafeInteger(operation.rowIndex) || operation.rowIndex < 0)) {
             return { valid: false, error: 'update 操作必须包含 data 和 rowIndex 字段' };
         }
 
-        if (type === 'delete' && typeof operation.rowIndex !== 'number') {
+        if (type === 'delete' && (!Number.isSafeInteger(operation.rowIndex) || operation.rowIndex < 0)) {
             return { valid: false, error: 'delete 操作必须包含 rowIndex 字段' };
         }
 
@@ -267,8 +271,11 @@ const adapter = {
             const operations = Array.isArray(jsonData) ? jsonData : 
                               (jsonData.operations ? jsonData.operations : [jsonData]);
 
-            if (operations.length === 0) {
-                return { success: false, message: '操作数组为空' };
+            if (!Array.isArray(operations) || operations.length === 0) {
+                return { success: false, message: '操作必须是非空数组' };
+            }
+            if (operations.length > 500) {
+                return { success: false, message: '单次最多允许 500 项表格操作' };
             }
 
             // 转换为 matches 格式
@@ -299,7 +306,7 @@ const adapter = {
                     }
                 };
             } else {
-                return { success: false, message: '执行表格编辑操作失败，请查看控制台日志' };
+                return { success: false, message: `执行表格编辑失败：${result.error || '请查看控制台日志'}`, error: result.error };
             }
 
         } catch (error) {
@@ -316,7 +323,7 @@ const adapter = {
     async processData(data) {
         if (typeof data === 'string') {
             return await this.processXmlData(data);
-        } else if (typeof data === 'object') {
+        } else if (data !== null && typeof data === 'object') {
             return await this.processJsonData(data);
         } else {
             return { success: false, message: '不支持的数据类型，请提供 XML 字符串或 JSON 对象' };
