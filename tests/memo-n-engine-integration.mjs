@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
+import { appendSystemInstruction } from '../services/llmRequestAdapter.js';
 
 let source = await fs.readFile(new URL('../scripts/engine/recordEngine.js', import.meta.url), 'utf8');
 source = source
     .replace("import { APP, BASE, EDITOR, USER } from '../../core/manager.js';", 'const { APP, BASE, EDITOR, USER } = globalThis.__memoNMocks;')
+    .replace("import { appendSystemInstruction } from '../../services/llmRequestAdapter.js';", 'const { appendSystemInstruction } = globalThis.__memoNMocks;')
     .replace(/import \{ executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot \} from '\.\.\/runtime\/safeTableExecutor\.js(?:\?[^']*)?';/, 'const { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } = globalThis.__memoNMocks;')
     .replace(/^import \{\s*changesToStrictCalls,[\s\S]*?\} from '\.\/recordEnvelope\.js(?:\?[^']*)?';/m, `const {
         changesToStrictCalls, parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope,
@@ -44,6 +46,7 @@ const errors = [];
 const context = { get chat() { return currentChat; }, updateMessageBlock() {} };
 
 globalThis.__memoNMocks = {
+    appendSystemInstruction,
     APP: { event_types: events, eventSource: { on, makeFirst() {}, makeLast() {} } },
     BASE: {
         copyHashSheets: structuredClone,
