@@ -4,7 +4,7 @@ function collectPromptText(value, seen = new Set()) {
     if (typeof value !== 'object' || seen.has(value)) return '';
     seen.add(value);
     if (Array.isArray(value)) return value.map(item => collectPromptText(item, seen)).join('\n');
-    return ['content', 'systemPrompt', 'system_prompt', 'prompt', 'ordered_prompts', 'messages']
+    return ['content', 'text', 'systemPrompt', 'system_prompt', 'prompt', 'ordered_prompts', 'messages']
         .map(key => collectPromptText(value[key], seen))
         .filter(Boolean)
         .join('\n');
