@@ -827,6 +827,63 @@ function canonicalRecordBlock(parsed) {
     return `<tableEdit><!--\n${calls.join('\n')}\n--></tableEdit>`;
 }
 
+
+// External callers need the same atomic guarantee as the internal table executor:
+// if chat persistence fails after the in-memory edit, restore both sheet data and
+// the current swipe's Memo-N metadata before reporting failure.
+export async function executeMemoTableEditAndSave(raw, piece = null) {
+    const targetPiece = piece || USER.getChatPiece?.()?.piece;
+    if (!targetPiece) {
+        return { ok:false, changed:false, noChange:false, count:0, error:'无法获取当前聊天片段，未保存' };
+    }
+
+    let liveSnapshots;
+    let pieceState;
+    try {
+        liveSnapshots = snapshotSheets(new Set(BASE.getChatSheets?.() ?? []));
+        pieceState = snapshotPieceState(targetPiece);
+    } catch (error) {
+        return { ok:false, changed:false, noChange:false, count:0, error:`建立持久化事务快照失败：${error?.message || error}` };
+    }
+
+    const result = executeMemoTableEdit(raw, targetPiece);
+    if (!result.ok) return result;
+
+    try {
+        if (typeof USER.saveChat !== 'function') throw new Error('当前酒馆环境不支持保存聊天');
+        await USER.saveChat();
+        return result;
+    } catch (saveError) {
+        const rollbackFailures = rollbackSnapshots(liveSnapshots);
+        restorePieceState(targetPiece, pieceState);
+
+        // A second save attempts to persist the restored state. If this also fails,
+        // report that persistence remains uncertain instead of claiming full rollback.
+        let rollbackSaveError = null;
+        try {
+            await USER.saveChat();
+        } catch (error) {
+            rollbackSaveError = error;
+        }
+
+        const details = [
+            `聊天保存失败：${saveError?.message || saveError}`,
+            '已恢复当前页面中的表格与聊天片段状态',
+            rollbackFailures.length ? `表格回滚异常：${rollbackFailures.join('；')}` : '',
+            rollbackSaveError ? `恢复状态再次保存失败：${rollbackSaveError?.message || rollbackSaveError}` : '',
+        ].filter(Boolean);
+        return {
+            ok:false,
+            changed:false,
+            noChange:false,
+            count:0,
+            error:details.join('；'),
+            rollbackComplete:rollbackFailures.length === 0,
+            rollbackPersisted:!rollbackSaveError,
+        };
+    }
+}
+
 export function executeMemoTableEdit(raw, piece = null) {
     const parsed = parseMemoTableEdit(raw);
     if (!parsed.ok) return { ok:false, changed:false, noChange:false, count:0, error:parsed.error };
