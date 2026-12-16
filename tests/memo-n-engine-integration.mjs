@@ -4,7 +4,6 @@ let source = await fs.readFile(new URL('../scripts/engine/recordEngine.js', impo
 source = source
     .replace("import { APP, BASE, EDITOR, USER } from '../../core/manager.js';", 'const { APP, BASE, EDITOR, USER } = globalThis.__memoNMocks;')
     .replace(/import \{ executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot \} from '\.\.\/runtime\/safeTableExecutor\.js(?:\?[^']*)?';/, 'const { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } = globalThis.__memoNMocks;')
-    .replace(/import \{ isSoliUmbraToolPresetRequest \} from '\.\.\/runtime\/presetCompatibility\.js(?:\?[^']*)?';/, 'const { isSoliUmbraToolPresetRequest } = globalThis.__memoNMocks;')
     .replace(/^import \{\s*changesToStrictCalls,[\s\S]*?\} from '\.\/recordEnvelope\.js(?:\?[^']*)?';/m, `const {
         changesToStrictCalls, parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope,
     } = globalThis.__memoNMocks;`);
@@ -79,7 +78,6 @@ globalThis.__memoNMocks = {
         saveChat: async () => { if (saveFails) throw new Error('injected save failure'); return true; },
     },
     ...envelopeModule,
-    isSoliUmbraToolPresetRequest: () => false,
     isNativeDeepSeek: data => String(data?.chat_completion_source ?? '').trim().toLowerCase() === 'deepseek'
         && !String(data?.reverse_proxy ?? '').trim(),
     restoreMemoSnapshot: snapshot => { restoreCalls.push(structuredClone(snapshot)); return { ok: true, error: '' }; },
