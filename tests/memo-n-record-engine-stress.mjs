@@ -40,9 +40,10 @@ const BASE = {
 };
 const notices = [];
 const EDITOR = Object.fromEntries(['info','warning','error','success'].map(name => [name, (...args) => notices.push([name, ...args])]));
-const executeMemoTableEdit = () => {
+const executeMemoTableEdit = (_raw, piece) => {
     executed++;
     activeRows.push('written-' + executed);
+    saveMemoSnapshot(piece);
     return { ok: true, changed: true, count: 1, recordBlock: '<tableEdit><!-- insertRow(0,{0:"x"}) --></tableEdit>' };
 };
 const restoreMemoSnapshot = snapshot => {
