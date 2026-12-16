@@ -10,16 +10,18 @@ export function resolveMessageCollection(payload) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         return { ok: false, reason: 'request payload is not an object' };
     }
+    let unsupportedReason = '';
     for (const key of MESSAGE_KEYS) {
         const list = payload[key];
         if (!Array.isArray(list)) continue;
         if (list.some(item => !item || typeof item !== 'object' || Array.isArray(item)
             || typeof item.role !== 'string' || !Object.prototype.hasOwnProperty.call(item, 'content'))) {
-            return { ok: false, reason: `${key} is not a role/content message array`, key };
+            unsupportedReason ||= `${key} is not a role/content message array`;
+            continue;
         }
         return { ok: true, key, messages: list };
     }
-    return { ok: false, reason: 'no supported messages or ordered_prompts array' };
+    return { ok: false, reason: unsupportedReason || 'no supported messages or ordered_prompts array' };
 }
 
 export function appendSystemInstruction(payload, instruction, marker = '') {
