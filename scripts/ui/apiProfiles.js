@@ -1,5 +1,6 @@
 import { USER } from '../../core/manager.js';
 import { processApiKey, apiIdentity } from '../settings/standaloneAPI.js';
+import { validateApiBaseUrl } from '../settings/recordApiModels.js';
 import { generateDeviceId } from '../../utils/utility.js';
 
 const PRIVATE = USER.IMPORTANT_USER_PRIVACY_DATA;
@@ -80,8 +81,10 @@ function captureFields() {
         notify('warning', '请先填写 API 地址和 API Key，再保存方案');
         return null;
     }
-    if (!/^https?:\/\//i.test(url)) {
-        notify('warning', 'API 地址需以 http:// 或 https:// 开头');
+    try {
+        validateApiBaseUrl(url);
+    } catch (error) {
+        notify('warning', error?.message || 'API 地址不安全');
         return null;
     }
     const temperature = Number($id('custom_temperature')?.value);
