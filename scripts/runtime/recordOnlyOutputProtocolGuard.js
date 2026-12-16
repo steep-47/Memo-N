@@ -11,38 +11,19 @@ const MEMO_TABLE_NAMES = ['当前状态表','角色状态表','背包表','当�
 
 const STRICT_OUTPUT_PROTOCOL = `# ${PROTOCOL_MARK}
 ${TRANSPORT_MARK}
-这是记录专用请求的最终输出格式约束。独立API与一次性API使用同一套记录函数协议；独立API只改变API地址/Key/model，不改变函数签名、对象核对规则或严格执行规则。
-
-输入中的 <当前七表>、<最近聊天>、<聊天记录>、<当前表格>、<表头信息> 等标签只用于分隔输入资料，不属于输出语法，也不要照它们的XML结构生成操作。
-
-最终回复只采用这一种结构：一个 <tableEdit> 外壳，内部一个HTML注释；注释中每个非空行是一条标准函数调用。
-
-标准成品示例：
+仅输出一个<tableEdit>，内含一个HTML注释，每行一条函数调用，不输出XML操作标签、JSON外壳、解释、剧情或Markdown。
 <tableEdit><!--
 insertRow(1,{"0":"示例角色","11":"青木诀"})
 updateRow(1,0,{"12":"炼丹","15":"青云宗外门弟子"},"")
 updateRow(4,0,{"5":"练气士"},"老叔公")
 deleteRow(2,1,"蛐蛐罐")
 --></tableEdit>
-
-统一函数签名，与一次性API完全一致：
 insertRow(tableIndex:number,data:{[colIndex:number]:string|number})
 updateRow(tableIndex:number,rowIndex:number,data:{[colIndex:number]:string|number},expected:string)
 deleteRow(tableIndex:number,rowIndex:number,expected:string)
-insertRow固定2个参数；updateRow固定4个参数；deleteRow固定3个参数。禁止输出第5个参数，也禁止省略update/delete的expected参数。
-
-表2背包、表4人物主表、表5人物发展表的expected必须原样抄写执行前当前目标row第一列对象名，不能写计划修改后的名称，也不能根据旧聊天猜。其他表的update/delete也使用完全相同的完整签名，但expected固定填写空字符串""。表2/4/5新增对象时，insertRow的data第0列必须写对象名。
-
-背包库存数量归零或确认全部售出、耗尽、全部交付、不再持有时使用deleteRow；不得只update数量0并保留旧库存。部分消耗保留剩余数量；可重复使用物品不因使用而删除；未知数量不猜删。
-
-字符串内容需要引用词语时优先使用中文「」；英文双引号必须正确转义，不得把内层引号直接嵌进双引号字符串。
-
-data直接写成函数的JSON对象参数，列键使用数字索引或当前表中完全一致的真实表头名。输出层不使用 <tableIndex>、<operation>、<action>、<data>、<col0> 等操作标签，也不把函数再改写成XML。
-
-没有任何操作时，完整输出：
-<tableEdit><!-- NO_CHANGE --></tableEdit>
-
-最终回复只包含这一个完整tableEdit记录块，不附加解释、剧情、Markdown代码围栏或第二种表示法。`;
+insertRow固定2个参数；updateRow固定4个参数；deleteRow固定3个参数。
+表2/4/5的expected原样抄当前行第一列旧对象名；其他表填""；新增对象第0列写名称。列键用数字索引或真实表头名；字符串内双引号正确转义。背包全部失去或耗尽则删除，部分消耗更新余量，未知不猜删。
+无操作：<tableEdit><!-- NO_CHANGE --></tableEdit>`;
 
 function requestText(value) {
     if (Array.isArray(value)) return value.map(item => requestText(item)).join('\n');

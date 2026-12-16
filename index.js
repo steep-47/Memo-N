@@ -194,7 +194,7 @@ export function initTableData(eventData) {
         ? COMPACT_STORY_CONTEXT_TEMPLATE
         : USER.tableBaseSetting.message_template;
     const allPrompt = template.replace('{{tableData}}', getTablePrompt(eventData, useCompactStoryContext))
-    const promptContent = replaceUserTag("表格记忆仅为剧情提供事实连续性、人物倾向及可选伏笔，不是行为指令或剧情目标。已确认的客观事实应保持连续，并随新事实更新；人物行为、情绪、关系与选择依据当下情境自然发展，不必复现、印证或强化旧记忆，不强制回收伏笔，不替玩家决定。\n" + allPrompt)  //替换所有的<user>标签
+    const promptContent = replaceUserTag("表格仅供事实连续性、人物倾向及伏笔参考，不主导剧情；不强制复现旧行为或回收伏笔，不替玩家决定。依当下情境自然发展，以新确认事实更新旧记忆。\n" + allPrompt)  //替换所有的<user>标签
     console.log("完整提示", promptContent)
     return promptContent
 }
@@ -533,7 +533,7 @@ async function onChatCompletionPromptReady(eventData) {
             if (USER.tableBaseSetting.isExtensionAble === true && USER.tableBaseSetting.isAiReadTable === true && USER.tableBaseSetting.injection_mode !== "injection_off") {
                 const tableData = getTablePrompt(eventData, true); // 获取纯净数据
                 if (tableData) { // 确保有内容可注入
-                    const finalPrompt = `表格记忆仅为剧情提供事实连续性、人物倾向及可选伏笔，不是行为指令或剧情目标。已确认的客观事实应保持连续，并随新事实更新；人物行为、情绪、关系与选择依据当下情境自然发展，不必复现、印证或强化旧记忆，不强制回收伏笔，不替玩家决定。\n以下为表格记忆：\n${tableData}`;
+                    const finalPrompt = `表格仅供事实连续性、人物倾向及伏笔参考，不主导剧情；不强制复现旧行为或回收伏笔，不替玩家决定。依当下情境自然发展，以新确认事实更新旧记忆。\n以下为表格记忆：\n${tableData}`;
                     if (USER.tableBaseSetting.deep === 0) {
                         eventData.chat.push({ role: getMesRole(), content: finalPrompt });
                     } else {
@@ -575,7 +575,7 @@ function getMacroPrompt() {
         if (USER.tableBaseSetting.isExtensionAble === false || USER.tableBaseSetting.isAiReadTable === false) return ""
         if (USER.tableBaseSetting.step_by_step === true || USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true) {
             const promptContent = replaceUserTag(getTablePrompt(undefined, true))
-            return `表格记忆仅为剧情提供事实连续性、人物倾向及可选伏笔，不是行为指令或剧情目标。已确认的客观事实应保持连续，并随新事实更新；人物行为、情绪、关系与选择依据当下情境自然发展，不必复现、印证或强化旧记忆，不强制回收伏笔，不替玩家决定。\n以下为表格记忆：\n${promptContent}`
+            return `表格仅供事实连续性、人物倾向及伏笔参考，不主导剧情；不强制复现旧行为或回收伏笔，不替玩家决定。依当下情境自然发展，以新确认事实更新旧记忆。\n以下为表格记忆：\n${promptContent}`
         }
         const promptContent = initTableData()
         return promptContent
@@ -593,10 +593,10 @@ function getMacroTablePrompt() {
         if (USER.tableBaseSetting.isExtensionAble === false || USER.tableBaseSetting.isAiReadTable === false) return ""
         if(USER.tableBaseSetting.step_by_step === true || USER.getSettings?.()?.memo_n_settings?.independent_record_api_enabled === true){
             const promptContent = replaceUserTag(getTablePrompt(undefined, true))
-            return "表格记忆仅为剧情提供事实连续性、人物倾向及可选伏笔，不是行为指令或剧情目标。已确认的客观事实应保持连续，并随新事实更新；人物行为、情绪、关系与选择依据当下情境自然发展，不必复现、印证或强化旧记忆，不强制回收伏笔，不替玩家决定。\n" + promptContent
+            return "表格仅供事实连续性、人物倾向及伏笔参考，不主导剧情；不强制复现旧行为或回收伏笔，不替玩家决定。依当下情境自然发展，以新确认事实更新旧记忆。\n" + promptContent
         }
         const promptContent = replaceUserTag(getTablePrompt())
-        return "表格记忆仅为剧情提供事实连续性、人物倾向及可选伏笔，不是行为指令或剧情目标。已确认的客观事实应保持连续，并随新事实更新；人物行为、情绪、关系与选择依据当下情境自然发展，不必复现、印证或强化旧记忆，不强制回收伏笔，不替玩家决定。\n" + promptContent
+        return "表格仅供事实连续性、人物倾向及伏笔参考，不主导剧情；不强制复现旧行为或回收伏笔，不替玩家决定。依当下情境自然发展，以新确认事实更新旧记忆。\n" + promptContent
     }catch (error) {
         EDITOR.error(`记忆插件：宏提示词注入失败\n原因：`, error.message, error);
         return ""
