@@ -130,8 +130,9 @@ function toCSV(valueSheet, skipTop = false) {
 
 function toMarkdown(valueSheet) {
     // 将 valueSheet 转换为 Markdown 表格
+    const safeValues = escapeValueSheet(valueSheet);
     let markdown = '| ' + safeValues[0].join(' | ') + ' |\n';
-    markdown += '| ' + valueSheet[0].map(() => '---').join(' | ') + ' |\n';
+    markdown += '| ' + safeValues[0].map(() => '---').join(' | ') + ' |\n';
     for (let i = 1; i < safeValues.length; i++) {
         markdown += '| ' + safeValues[i].join(' | ') + ' |\n';
     }
