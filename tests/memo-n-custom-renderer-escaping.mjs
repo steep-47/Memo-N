@@ -18,11 +18,18 @@ const payload = '<img src=x onerror=alert(1)>&"\'';
 const escaped = '&lt;img src=x onerror=alert(1)&gt;&amp;&quot;&#39;';
 const table = [['字段'], [payload]];
 
-for (const mode of ['html', 'array', 'csv', 'markdown', 'json']) {
-    const output = String(module.initializeText({ tableSheet: table, config: {} }, { basedOn: mode, skipTop: false }));
-    assert.ok(output.includes(escaped), mode + ' output must HTML-escape untrusted cell data');
-    assert.ok(!output.includes('<img src=x'), mode + ' output must not contain executable markup');
-}
+const htmlOutput = String(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'html', skipTop: false }));
+assert.ok(htmlOutput.includes(escaped), 'HTML output must escape untrusted cell data');
+assert.ok(!htmlOutput.includes('<img src=x'), 'HTML output must not contain executable markup');
+
+assert.deepEqual(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'array', skipTop: false }), table,
+    'array output must preserve original cell data');
+assert.ok(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'csv', skipTop: false }).includes(payload),
+    'CSV output must preserve original cell data');
+assert.ok(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'markdown', skipTop: false }).includes(payload),
+    'Markdown output must preserve original cell data');
+assert.ok(module.initializeText({ tableSheet: table, config: {} }, { basedOn: 'json', skipTop: false }).includes(payload),
+    'JSON output must preserve original cell data');
 
 const simpleTarget = {
     config: { useCustomStyle: true, selectedCustomStyleKey: 'default', customStyles: { default: { mode: 'simple', replace: '$A1' } } },
@@ -41,4 +48,4 @@ const macroTarget = {
 const macro = module.parseSheetRender(macroTarget);
 assert.equal(macro, escaped, 'GET macro must escape dynamic cell data');
 
-console.log('memo-n-custom-renderer-escaping PASS: html/array/csv/markdown/json, $A1 and GET macro');
+console.log('memo-n-custom-renderer-escaping PASS: HTML escaping without changing array/CSV/Markdown/JSON exports, $A1 and GET macro');
