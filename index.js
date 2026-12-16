@@ -223,12 +223,7 @@ export function getTablePromptByPiece(piece, isPureData = false) {
         .filter(sheet => sheet.enable)
         .filter(sheet => sheet.sendToContext !== false);
     console.log("构建提示词时的信息 (已过滤)", memo_n_hash_sheets, sheets)
-    // Only the complete built-in seven-table layout can use the unified record policy.
-    // Nonstandard tables or triggered table visibility keep their original rule data.
-    const standardNames = ['当前状态表','角色状态表','背包表','当前任务与约定表','人物主表','人物发展表','历史事件表'];
-    const standardRecord = isPureData === 'standardRecord' && sheets.length === standardNames.length
-        && sheets.every((sheet, i) => sheet.name === standardNames[i] && !sheet.triggerSend);
-    const customParts = isPureData === true || standardRecord ? ['title', 'headers', 'rows'] : ['title', 'node', 'headers', 'rows', 'editRules'];
+    const customParts = isPureData ? ['title', 'headers', 'rows'] : ['title', 'node', 'headers', 'rows', 'editRules'];
     const sheetDataPrompt = sheets.map((sheet, index) => sheet.getTableText(index, customParts, piece)).join('\n')
     return sheetDataPrompt
 }
