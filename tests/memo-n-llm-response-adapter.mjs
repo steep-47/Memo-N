@@ -8,6 +8,8 @@ import {
 assert.equal(extractResponseText({ choices: [{ message: { content: 'openai text' } }] }), 'openai text');
 assert.equal(extractResponseText({ choices: [{ message: { content: [{ type: 'text', text: 'part A' }, { type: 'text', text: 'part B' }] } }] }), 'part Apart B');
 assert.equal(extractResponseText({ output_text: 'responses text' }), 'responses text');
+assert.equal(extractResponseText({ data: { choices: [{ message: { content: 'wrapped proxy text' } }] } }), 'wrapped proxy text');
+assert.equal(extractResponseText({ message: { content: 'ollama-style text' } }), 'ollama-style text');
 assert.equal(extractResponseText({ output: [{ content: [{ type: 'output_text', text: 'output item' }] }] }), 'output item');
 assert.equal(extractResponseText({ content: [{ type: 'text', text: 'anthropic text' }] }), 'anthropic text');
 assert.equal(extractResponseText({ candidates: [{ content: { parts: [{ text: 'gemini text' }] } }] }), 'gemini text');
