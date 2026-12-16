@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { isSoliUmbraToolPresetRequest } from '../scripts/runtime/presetCompatibility.js';
 
 const meowssiah = {
@@ -48,5 +49,13 @@ assert.deepEqual(presetRebuiltMessages, [
     { role: 'system', content: 'SoliUmbra original system instructions' },
     { role: 'user', content: 'Continue the story in <game> format.' },
 ]);
+
+const loader = await fs.readFile(new URL('../loader.js', import.meta.url), 'utf8');
+const modeRuntime = await fs.readFile(new URL('../scripts/runtime/modeRuntimeControl.js', import.meta.url), 'utf8');
+assert.match(loader, /记录模式控制.*modeRuntimeControl\.js/);
+assert.match(loader, /单次API记录引擎.*recordEngine\.js/);
+assert.match(modeRuntime, /globalThis\.__memoNPresetCompatActive\s*===\s*true/);
+assert.match(modeRuntime, /function triggerIndependentRecord/);
+assert.match(modeRuntime, /TableTwoStepSummary\('auto'\)/);
 
 console.log('memo-n-preset-compat PASS: Meowssiah detection, nested prompt detection, false-positive guards, primary prompt isolation');
