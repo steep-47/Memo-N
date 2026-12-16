@@ -12,7 +12,7 @@
 
 import { getTableEditTag, updateSheetsView } from './index.js';
 import { executeMemoTableEditAndSave } from './scripts/runtime/safeTableExecutor.js?v=memon92';
-import { BASE, USER } from './core/manager.js';
+import { BASE } from './core/manager.js';
 
 /**
  * 适配器状态
