@@ -10,6 +10,7 @@ function textFromParts(value) {
     return value.map(part => {
         if (typeof part === 'string') return part;
         if (!part || typeof part !== 'object') return '';
+        if (part.thought === true || (part.type && !['text', 'output_text', 'text_delta'].includes(part.type))) return '';
         if (typeof part.text === 'string') return part.text;
         if (typeof part.output_text === 'string') return part.output_text;
         if (typeof part.content === 'string') return part.content;
@@ -19,6 +20,13 @@ function textFromParts(value) {
 
 function firstChoice(response) {
     return Array.isArray(response?.choices) ? response.choices[0] : null;
+}
+
+function candidateText(payload) {
+    const candidates = payload?.candidates;
+    if (!Array.isArray(candidates)) return '';
+    const first = candidates.find(item => (item?.index ?? 0) === 0);
+    return textFromParts(first?.content?.parts);
 }
 
 export function extractResponseText(response, seen = new Set()) {
@@ -44,16 +52,14 @@ export function extractResponseText(response, seen = new Set()) {
 
     // Responses API: output[].content[].{type:"output_text",text:"..."}
     if (Array.isArray(response.output)) {
-        const text = response.output.flatMap(item => Array.isArray(item?.content) ? item.content : [])
-            .map(part => typeof part?.text === 'string' ? part.text : '')
-            .filter(Boolean).join('');
+        const text = response.output
+            .filter(item => !item?.type || item.type === 'message')
+            .map(item => textFromParts(item?.content)).join('');
         if (text.trim()) return text;
     }
 
     // Gemini-compatible candidates[].content.parts[].text
-    const geminiText = response.candidates?.flatMap(candidate => candidate?.content?.parts ?? [])
-        .map(part => typeof part?.text === 'string' ? part.text : '')
-        .filter(Boolean).join('');
+    const geminiText = candidateText(response);
     if (typeof geminiText === 'string' && geminiText.trim()) return geminiText;
 
     // Common proxy wrappers return the provider payload under data/result/response.
@@ -71,6 +77,13 @@ export function extractStreamText(payload) {
     if (typeof payload === 'string') return payload;
     if (!payload || typeof payload !== 'object') return '';
 
+    if (payload.type === 'response.output_text.delta') {
+        return typeof payload.delta === 'string' ? payload.delta : '';
+    }
+    // Ignore final snapshots, reasoning and argument deltas after streamed text.
+    if (String(payload.type ?? '').startsWith('response.')) return '';
+    if (payload.type === 'content_block_delta' && payload.delta?.type
+        && payload.delta.type !== 'text_delta') return '';
     const choice = firstChoice(payload);
     const delta = choice?.delta ?? choice?.message;
     const candidates = [
@@ -85,14 +98,7 @@ export function extractStreamText(payload) {
         if (text) return text;
     }
 
-    // Anthropic messages stream and Gemini stream chunks.
-    if (payload.type === 'content_block_delta' && typeof payload.delta?.text === 'string') {
-        return payload.delta.text;
-    }
-    const geminiText = payload.candidates?.flatMap(candidate => candidate?.content?.parts ?? [])
-        .map(part => typeof part?.text === 'string' ? part.text : '')
-        .filter(Boolean).join('');
-    return typeof geminiText === 'string' ? geminiText : '';
+    return candidateText(payload);
 }
 
 /**

@@ -340,7 +340,7 @@ async function waitForCompleteEnvelope(chat, job, appendMode) {
 
     for (let attempt = 0; attempt < 25; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 120));
-        if (job.session && USER?.getContext?.()?.chat !== job.session) return { ...selected, detached: true };
+        if (pending !== job || (job.session && USER?.getContext?.()?.chat !== job.session)) return { ...selected, detached: true };
         const latest = selectEnvelope(chat, job, appendMode);
         if (latest.fingerprint === selected.fingerprint) continue;
         selected = latest;
@@ -361,8 +361,17 @@ async function unpack(chatId) {
 
     let current = String(chat.mes ?? '');
     const isAppend = appendType(job.type) && job.base === chat && job.baseMes && current.startsWith(job.baseMes);
+    const swipe = chat.swipe_id;
     const waited = await waitForCompleteEnvelope(chat, job, isAppend);
-    if (waited.detached) { pending = null; return false; }
+    // A formatter may finish after a new round, a swipe, or a message replacement.
+    // An obsolete waiter must never consume the next round's pending token.
+    if (pending !== job) return false;
+    if (waited.detached || USER.getContext?.()?.chat !== job.session
+        || job.session?.[chatId] !== chat || chat.swipe_id !== swipe
+        || String(chat.mes ?? '') !== waited.current || !active()) {
+        pending = null;
+        return false;
+    }
 
     current = waited.current;
     const envelope = waited.envelope;
@@ -526,5 +535,3 @@ APP.eventSource.on(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
 APP.eventSource.makeLast?.(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
 
 console.log('[Memo-N] 单次API原生tableEdit记录引擎已加载');
-
-

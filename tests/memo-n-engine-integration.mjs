@@ -352,3 +352,25 @@ if (executeCalls.length !== beforeDetach) throw Error('切换聊天后仍写入�
 
 console.log('memo-n-engine-integration PASS: preset parameters, token isolation, two turns, reasoning fallback, delayed stream, plain body, Continue separators, invalid operations, aborted generation, save rollback, status continuity, independent mode, provider neutrality, XML whitespace, chat switch');
 
+
+// A delayed tool formatter must not take ownership of the following round.
+currentChat = [previous];
+await armRequest();
+const oldToken = roundToken;
+const old = { is_user: false, mes: 'partial', swipe_id: 0, swipes: [''], swipe_info: [{}] };
+currentChat.push(old);
+const oldCount = executeCalls.length;
+await run(events.CHARACTER_MESSAGE_RENDERED, 1);
+await run(events.GENERATION_ENDED);
+const oldTask = old.__memoStrictPersistence;
+await armRequest();
+old.mes = tableEdit('late', 'NO_CHANGE', oldToken);
+await oldTask;
+if (executeCalls.length !== oldCount || old.extra?.memo_n_record_failure) throw Error('obsolete stream committed');
+const formatted = '<story>正文</story>\n<options>继续</options>';
+const latest = { is_user: false, mes: 'partial', swipe_id: 0, swipes: [''], swipe_info: [{}] };
+currentChat.push(latest);
+const finishing = complete(2);
+setTimeout(() => { latest.mes = tableEdit(formatted); }, 20);
+await finishing;
+if (latest.mes !== formatted || executeCalls.length !== oldCount + 1) throw Error('delayed formatted reply lost');
