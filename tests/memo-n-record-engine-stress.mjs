@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { isSoliUmbraToolPresetRequest } from '../scripts/runtime/presetCompatibility.js';
 
 let activeChat = [];
 let activeRows = [];
@@ -72,7 +73,6 @@ const parseRelayTableEditEnvelope = (text, reply = '', token = '') => {
 const parseRecordEnvelope = () => ({ ok: false, error: 'invalid legacy envelope' });
 const parseRelayTaggedEnvelope = () => ({ ok: false, error: 'invalid legacy envelope' });
 const changesToStrictCalls = () => '';
-const isSoliUmbraToolPresetRequest = () => false;
 globalThis.crypto ??= { randomUUID: () => 'round-' + Math.random().toString(16).slice(2) };
 globalThis.__memoNEngineMocks = {
     APP, BASE, EDITOR, USER, executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot,
@@ -158,5 +158,25 @@ const beforeDuplicate = executed;
 listeners.get(events.GENERATION_ENDED)();
 await Promise.resolve();
 assert.equal(executed, beforeDuplicate, 'duplicate completion event must not reapply the same memory edit');
+
+// Scenario 6: a tool-rebuilding preset must not receive the one-call tableEdit contract.
+globalThis.__memoNPresetCompatActive = false;
+const presetChat = [{ is_user: false, mes: 'previous preset message', swipe_id: 0 }];
+activeChat = presetChat;
+listeners.get(events.GENERATION_STARTED)('normal', {}, false);
+const presetPayload = {
+    messages: [
+        { role: 'system', content: 'SoliUmbra uses soliumbra_reply and <run_tool_replacement>.' },
+        { role: 'user', content: 'Continue in <game> format and return <summary>.' },
+    ],
+};
+const presetPayloadBefore = structuredClone(presetPayload);
+listeners.get(events.CHAT_COMPLETION_SETTINGS_READY)(presetPayload);
+assert.deepEqual(presetPayload, presetPayloadBefore,
+    'preset primary request must remain byte-for-byte unchanged by Memo-N');
+assert.equal(globalThis.__memoNPresetCompatActive, true,
+    'tool-rebuilding preset should activate independent record mode');
+listeners.get(events.GENERATION_ENDED)();
+globalThis.__memoNPresetCompatActive = false;
 
 console.log('memo-n-record-engine-stress PASS: chat-switch isolation, single-apply, invalid-envelope no-op, save-failure rollback, duplicate-event guard');
