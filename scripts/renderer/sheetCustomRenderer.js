@@ -75,8 +75,7 @@ export function loadValueSheetBySheetHashSheet(instance) {
 }
 
 function toArray(valueSheet, skipTop) {
-    const safeValues = escapeValueSheet(valueSheet);
-    return skipTop ? safeValues.slice(1) : safeValues;
+    return skipTop ? valueSheet.slice(1) : valueSheet;
 }
 
 // 提高兼容性，可以处理非二位数组的情况
@@ -123,27 +122,23 @@ function toHtml(valueSheet, skipTop = false) {
  * @returns cvs 格式文本
  */
 function toCSV(valueSheet, skipTop = false) {
-
-    const safeValues = escapeValueSheet(valueSheet);
-    return skipTop ? safeValues.slice(1).map(row => row.join(',')).join('\n') : safeValues.map(row => row.join(',')).join('\n');
+    return skipTop ? valueSheet.slice(1).map(row => row.join(',')).join('\n') : valueSheet.map(row => row.join(',')).join('\n');
 }
 
 function toMarkdown(valueSheet) {
-    // 将 valueSheet 转换为 Markdown 表格
-    const safeValues = escapeValueSheet(valueSheet);
-    let markdown = '| ' + safeValues[0].join(' | ') + ' |\n';
-    markdown += '| ' + safeValues[0].map(() => '---').join(' | ') + ' |\n';
-    for (let i = 1; i < safeValues.length; i++) {
-        markdown += '| ' + safeValues[i].join(' | ') + ' |\n';
+    // Preserve original cell values; HTML escaping belongs only in toHtml.
+    let markdown = '| ' + valueSheet[0].join(' | ') + ' |\n';
+    markdown += '| ' + valueSheet[0].map(() => '---').join(' | ') + ' |\n';
+    for (let i = 1; i < valueSheet.length; i++) {
+        markdown += '| ' + valueSheet[i].join(' | ') + ' |\n';
     }
     return markdown;
 }
 
 function toJSON(valueSheet) {
-    // 将 valueSheet 转换为 JSON 格式
-    const safeValues = escapeValueSheet(valueSheet);
-    const columns = safeValues[0];
-    const content = safeValues.slice(1);
+    // Preserve original cell values in machine-readable exports.
+    const columns = valueSheet[0];
+    const content = valueSheet.slice(1);
     const json = content.map(row => {
         const obj = {};
         for (let i = 0; i < columns.length; i++) {
