@@ -373,9 +373,22 @@ async function unpack(chatId) {
     pending = null;
 
     if (!envelope.ok) {
-        await preserveFailureBaseline(chatId, chat, isAppend);
-        setStatus(chat, { changes: [] }, { ok: false, error: envelope.error });
-        EDITOR.warning(`Memo-N记录未写入：${envelope.error}。正文已保留，不会自动重试。`);
+        if (!chat.extra || typeof chat.extra !== 'object') chat.extra = {};
+        chat.extra.memo_n_record_failure = {
+            raw: envelope.rawTableEdit || envelope.raw || current,
+            error: String(envelope.error || 'AI记录格式无效'),
+        };
+        delete chat.extra.memo_n_record_block;
+        const failedSwipe = chat.swipe_info?.[Number(chat.swipe_id)];
+        if (failedSwipe?.extra) delete failedSwipe.extra.memo_n_record_block;
+
+        const baselineSaved = await preserveFailureBaseline(chatId, chat, isAppend);
+        const failureError = baselineSaved
+            ? envelope.error
+            : `${envelope.error}；失败基线保存失败，请勿继续自动整理`;
+        chat.extra.memo_n_record_failure.error = String(failureError || 'AI记录格式无效');
+        setStatus(chat, { changes: [] }, { ok: false, error: failureError });
+        EDITOR.warning(`Memo-N记录未写入：${failureError}。正文已保留，不会自动重试。`);
         return false;
     }
 
