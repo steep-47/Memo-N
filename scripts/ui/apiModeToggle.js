@@ -1,4 +1,5 @@
 import { USER } from '../../core/manager.js';
+import { updateStatus } from '../runtime/countedRecord.js';
 
 const PREF_KEY = 'independent_record_api_enabled';
 const SWITCH_ID = 'memo-independent-api-switch';
@@ -58,8 +59,7 @@ function mount() {
                 if (!Number.isSafeInteger(n) || n < 1) { interval.value = String(USER.tableBaseSetting.count_record_interval ?? 5); return; }
                 USER.tableBaseSetting.count_record_interval = n;
                 USER.saveSettings?.();
-                const status = document.getElementById('memo-count-record-status');
-                if (status) status.textContent = '已设置每 ' + n + ' 轮记录';
+                updateStatus();
             });
         }
     }
@@ -94,6 +94,7 @@ function mount() {
             settings.memo_n_settings[PREF_KEY] = input.checked;
             USER.tableBaseSetting.step_by_step = false;
             USER.saveSettings?.();
+            updateStatus();
         });
     }
     if (!select.dataset.memoBound) {
@@ -107,6 +108,7 @@ function mount() {
 
     USER.tableBaseSetting.step_by_step = false;
     syncNativeApiPanel();
+    updateStatus();
     keepOriginalSettingsVisible();
     requestAnimationFrame(keepOriginalSettingsVisible);
     return true;

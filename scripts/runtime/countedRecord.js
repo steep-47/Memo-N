@@ -23,7 +23,7 @@ function pairText(chat, index) {
     }
     return (user ? '用户：' + user + '\n' : '') + (chat[index]?.name || '助手') + '：' + visible(chat[index]);
 }
-function updateStatus() {
+export function updateStatus() {
     const el = globalThis.document?.getElementById('memo-count-record-status');
     if (el) el.textContent = '待记录：' + (context()?.chatMetadata?.[COUNT_KEY]?.pending?.length ?? 0) + ' / ' + countInterval(USER.tableBaseSetting?.count_record_interval) + ' 轮';
 }
@@ -56,14 +56,22 @@ async function captureRendered(chatId, type) {
     const allowNew = !replaces || !job.baseId;
     const previousCount = ledger.pending.length;
     const changed = putRound(ledger, piece, pairText(chat, index), replaces ? job.baseId : null, allowNew);
-    if (!changed) return;
     updateStatus();
+    if (!changed) {
+        // A swipe event can already have updated the pending text before render.
+        if (replaces && ledger.pending.some(item => item.id === (roundId(piece) ?? job.baseId))) {
+            EDITOR.success(`Memo-N：本轮记录已更新，当前计数 ${ledger.pending.length}/${countInterval(USER.tableBaseSetting.count_record_interval)} 轮（不重复计数）`, '', 2500);
+        }
+        return;
+    }
     try { await USER.saveChat(); }
     catch (error) { EDITOR.warning('计数记录保存失败：' + (error?.message || error)); return; }
     if (context()?.chat !== chat) return;
     const interval = countInterval(USER.tableBaseSetting.count_record_interval);
     if (ledger.pending.length > previousCount) {
         EDITOR.success(`Memo-N：计数 +1，当前计数 ${ledger.pending.length}/${interval} 轮`, '', 2500);
+    } else {
+        EDITOR.success(`Memo-N：本轮记录已更新，当前计数 ${ledger.pending.length}/${interval} 轮（不重复计数）`, '', 2500);
     }
     if (ledger.pending.length >= interval) void flushCountedRecord(false);
 }
