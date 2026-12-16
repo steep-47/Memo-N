@@ -379,6 +379,9 @@ if (chatAResult.ok || globalThis.__memoNSafeMocks.BASE.sheetsData.context[0]?.ow
     globalThis.__memoNSafeMocks.BASE.sheetsData.context[0]?.rows?.[0]?.[0] !== 'B当前数据') {
     throw new Error('旧聊天A的失败回滚覆盖了新聊天B的全局表格上下文');
 }
+if (chatAPiece.memo_n_hash_sheets?.sentinel !== 'A-before') {
+    throw new Error('旧聊天消息自身的记忆快照元数据没有恢复');
+}
 if (chatAResult.rollbackPersisted !== false) {
     throw new Error('切换聊天后旧事务不应对当前聊天B发起恢复保存');
 }
