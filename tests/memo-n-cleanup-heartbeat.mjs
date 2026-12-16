@@ -6,9 +6,7 @@ const loader = await fs.readFile(new URL('../loader.js', import.meta.url), 'utf8
 
 for (const token of [
     'handleMainAPIRequest',
-    'await handleMainAPIRequest(effectiveSystemPrompt,effectiveUserPrompt)',
-    'const effectiveSystemPrompt = redundancyOnly ? redundancySystemPrompt : SYSTEM_PROMPT',
-    'const effectiveUserPrompt = redundancyOnly ? redundancyUserPrompt : userPrompt',
+    'await handleMainAPIRequest(SYSTEM_PROMPT,userPrompt)',
     'handleCustomAPIRequest',
     'executeMemoTableEdit',
     'parseMemoTableEdit',

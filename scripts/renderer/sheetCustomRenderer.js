@@ -3,12 +3,6 @@ let sheet = null;
 let config = {};
 let selectedCustomStyle = null;
 
-// Table values are untrusted model/user data and are later inserted into HTML.
-function escapeHtml(value) {
-    return String(value ?? '').replace(/[&<>"']/g, character => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    })[character]);
-}
 function staticPipeline(target) {
     console.log("进入静态渲染表格");
     let regexReplace = selectedCustomStyle.replace || '';
@@ -26,7 +20,7 @@ function staticPipeline(target) {
         try {
             const cell = sheet.getCellFromAddress(cellAddress);
             const cellValue = cell ? cell.data.value : undefined;
-            return cellValue !== undefined ? escapeHtml(cellValue) : `<span style="color: orange">[GET: 在 "${tableName}" 中未找到单元格 "${cellAddress}"]</span>`;
+            return cellValue !== undefined ? cellValue : `<span style="color: orange">[GET: 在 "${tableName}" 中未找到单元格 "${cellAddress}"]</span>`;
         } catch (error) {
             console.error(`Error resolving GET macro for ${tableName}:${cellAddress}`, error);
             return `<span style="color: red">[GET: 处理时出错]</span>`;
@@ -42,7 +36,7 @@ function staticPipeline(target) {
         }
         
         const cell = sheet.getCellFromAddress(cellAddress);
-        return cell ? (cell.data.value === 0 ? 0 : (escapeHtml(cell.data.value) || `?`)) :
+        return cell ? (cell.data.value === 0 ? 0 : (cell.data.value || `?`)) :
             `<span style="color: red">无单元格: ${cellAddress}</span>`;
     });
 
@@ -53,7 +47,7 @@ function staticPipeline(target) {
         console.log("静态渲染行:", rowIndex, "静态渲染列:", colIndex);
         const c = target.findCellByPosition(rowIndex, colIndex);
         console.log("获取单元格位置：", c, '\n获取单元格内容：', c.data.value);
-        return c ? (c.data.value === 0 ? 0 : (escapeHtml(c.data.value) || `<span style="color: red">?</span>`)) :
+        return c ? (c.data.value === 0 ? 0 : (c.data.value || `<span style="color: red">?</span>`)) :
             `<span style="color: red">无单元格</span>`;
     });
 }
@@ -71,7 +65,7 @@ export function loadValueSheetBySheetHashSheet(instance) {
 }
 
 function toArray(valueSheet, skipTop) {
-    return skipTop ? valueSheet.slice(1) : valueSheet;
+    return skipTop ? valueSheet.slice(1) : valueSheet; //新增判定是否跳过表头
 }
 
 // 提高兼容性，可以处理非二位数组的情况
@@ -102,7 +96,7 @@ function toHtml(valueSheet, skipTop = false) {
 
         html += '<tr>';
         for (const cell of row) {
-            html += `<td>${escapeHtml(cell)}</td>`; // 处理可能的 undefined/null
+            html += `<td>${cell ?? ""}</td>`; // 处理可能的 undefined/null
         }
         html += '</tr>';
 
@@ -118,11 +112,12 @@ function toHtml(valueSheet, skipTop = false) {
  * @returns cvs 格式文本
  */
 function toCSV(valueSheet, skipTop = false) {
+
     return skipTop ? valueSheet.slice(1).map(row => row.join(',')).join('\n') : valueSheet.map(row => row.join(',')).join('\n');
 }
 
 function toMarkdown(valueSheet) {
-    // Preserve original cell values; HTML escaping belongs only in toHtml.
+    // 将 valueSheet 转换为 Markdown 表格
     let markdown = '| ' + valueSheet[0].join(' | ') + ' |\n';
     markdown += '| ' + valueSheet[0].map(() => '---').join(' | ') + ' |\n';
     for (let i = 1; i < valueSheet.length; i++) {
@@ -132,7 +127,7 @@ function toMarkdown(valueSheet) {
 }
 
 function toJSON(valueSheet) {
-    // Preserve original cell values in machine-readable exports.
+    // 将 valueSheet 转换为 JSON 格式
     const columns = valueSheet[0];
     const content = valueSheet.slice(1);
     const json = content.map(row => {

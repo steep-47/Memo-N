@@ -124,9 +124,6 @@ function patchSettings(settings) {
 function injectFinalAudit(data) {
     patchSettings(USER?.tableBaseSetting);
     if (!data || typeof data !== 'object' || !Array.isArray(data.messages)) return;
-    // Only follow a native record contract actually injected for this request.
-    if (!data.messages.some(message => message?.role === 'system'
-        && typeof message.content === 'string' && message.content.startsWith('[Memo-N native tableEdit one-call v1]'))) return;
     data.messages = data.messages
         .filter(message => !OLD_MARK_RE.test(typeof message?.content === 'string' ? message.content : ''))
         .map(normalizeMessageContent);

@@ -1,19 +1,15 @@
 import fs from 'node:fs/promises';
-import { appendSystemInstruction } from '../services/llmRequestAdapter.js';
 
 let source = await fs.readFile(new URL('../scripts/engine/recordEngine.js', import.meta.url), 'utf8');
 source = source
     .replace("import { APP, BASE, EDITOR, USER } from '../../core/manager.js';", 'const { APP, BASE, EDITOR, USER } = globalThis.__memoNMocks;')
-    .replace("import { appendSystemInstruction } from '../../services/llmRequestAdapter.js';", 'const { appendSystemInstruction } = globalThis.__memoNMocks;')
     .replace(/import \{ executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot \} from '\.\.\/runtime\/safeTableExecutor\.js(?:\?[^']*)?';/, 'const { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } = globalThis.__memoNMocks;')
-    .replace(/^import \{\s*changesToStrictCalls,[\s\S]*?\} from '\.\/recordEnvelope\.js(?:\?[^']*)?';/m, `const {
+    .replace(/import \{[\s\S]*?\} from '\.\/recordEnvelope\.js(?:\?[^']*)?';/, `const {
         changesToStrictCalls, parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope,
     } = globalThis.__memoNMocks;`);
 
 const envelopeModule = await import('../scripts/engine/recordEnvelope.js');
 let roundToken;
-let contract = '';
-const memoContract = request => request.messages.find(message => message.role === 'system' && String(message.content).includes('[Memo-N native tableEdit'))?.content || '';
 const tableEdit = (reply, calls = 'NO_CHANGE', token = roundToken) => `${reply}<tableEdit memo-round="${token}"><!-- ${calls} --></tableEdit>`;
 
 const handlers = new Map();
@@ -48,7 +44,6 @@ const errors = [];
 const context = { get chat() { return currentChat; }, updateMessageBlock() {} };
 
 globalThis.__memoNMocks = {
-    appendSystemInstruction,
     APP: { event_types: events, eventSource: { on, makeFirst() {}, makeLast() {} } },
     BASE: {
         copyHashSheets: structuredClone,
@@ -116,25 +111,24 @@ const armRequest = async (type = 'normal', sourceName = 'deepseek', messages = [
     const request = {
         chat_completion_source: sourceName,
         messages: structuredClone(messages),
-        response_format: { type: 'text' },
+        response_format: { type: 'json_object' },
         json_schema: { stale: true },
-        custom_include_body: 'seed: 1\nresponse_format:\n  type: text',
+        custom_include_body: 'seed: 1\nresponse_format:\n  type: json_object',
         stop: ['User:', '用户：'],
         ...extras,
     };
     await run(events.CHAT_COMPLETION_SETTINGS_READY, request);
-    contract = memoContract(request);
-    roundToken = contract.match(/memo-round="([^"]+)"/)?.[1];
+    roundToken = request.messages.at(-1)?.content.match(/memo-round="([^"]+)"/)?.[1];
     return request;
 };
 
 const request = await armRequest();
-if (request.response_format?.type !== 'text' || !request.json_schema?.stale) throw new Error('预设结构化输出参数被改写');
-if (request.custom_include_body !== 'seed: 1\nresponse_format:\n  type: text') throw new Error('CUSTOM请求字段被改写');
+if (request.response_format?.type !== 'json_object' || !request.json_schema?.stale) throw new Error('预设结构化输出参数被改写');
+if (request.custom_include_body !== 'seed: 1\nresponse_format:\n  type: json_object') throw new Error('CUSTOM请求字段被改写');
 if (!Array.isArray(request.stop) || request.stop.length !== 2) throw new Error('酒馆停止词被改写');
-if (!roundToken || !contract.includes(`memo-round="${roundToken}"`)) throw new Error('系统记录协议缺少本轮标识');
-if (request.messages.at(-1)?.role !== 'user' || request.messages.at(-1)?.content !== '行动') throw new Error('原始最后用户消息未保持不变');
-if (request.messages.at(-2)?.role !== 'system') throw new Error('记录协议未放置在最后用户消息之前');
+if (!roundToken || !request.messages[0]?.content.includes(`memo-round="${roundToken}"`)) throw new Error('最后用户消息缺少本轮标识');
+if (request.messages.at(-1)?.role !== 'system') throw new Error('单次API记录协议没有位于请求末尾');
+const contract = request.messages.at(-1)?.content || '';
 for (const required of ['[Memo-N native tableEdit one-call v1]', '正文生成后附带唯一正式记录块', '根节点结束标签前', '正文中明确成立的事实', '外貌特征', '未知信息留空', '当前数据行数=1', '0=日期，1=时间，2=地点，3=当前场景人物', '#6 历史事件表：当前数据行数=0', 'NO_CHANGE']) {
     if (!contract.includes(required)) throw new Error('当前记录协议缺少：' + required);
 }
@@ -153,18 +147,17 @@ if (executeCalls.length !== 1 || !String(executeCalls[0]).includes('updateRow(0,
 if (!first.extra?.memo_n_record_block?.includes('updateRow(0,0,')) throw new Error('首轮已执行记录块没有保存为执行记录');
 
 currentChat.push({ is_user: true, mes: '继续行动' });
-const previousRoundToken = roundToken;
 const secondRequest = await armRequest('normal', 'deepseek', [
     { role: 'assistant', content: first.mes },
     { role: 'user', content: '继续行动' },
 ]);
-if (secondRequest.response_format?.type !== 'text' || !secondRequest.json_schema?.stale
-    || secondRequest.messages.at(-1)?.role !== 'user'
-    || !memoContract(secondRequest).includes('[Memo-N native tableEdit one-call v1]')) {
+if (secondRequest.response_format?.type !== 'json_object' || !secondRequest.json_schema?.stale
+    || secondRequest.messages.at(-1)?.role !== 'system'
+    || !secondRequest.messages.at(-1)?.content.includes('[Memo-N native tableEdit one-call v1]')) {
     throw new Error('第二轮请求协议发生漂移');
 }
 if (secondRequest.messages[0]?.content !== first.mes || first.mes.includes('<tableEdit')) throw new Error('历史正文被记录范例污染');
-if (roundToken === previousRoundToken) throw new Error('跨轮标识未更新');
+if (roundToken === contract.match(/memo-round="([^"]+)"/)?.[1]) throw new Error('跨轮标识未更新');
 const second = {
     is_user: false,
     mes: tableEdit('第二轮正常正文', 'insertRow(4,{0:"赶驴老汉"})'),
@@ -281,30 +274,16 @@ if (executeCalls.length !== callsBeforeStatusContinuity + 1 || !statusCall.inclu
 independentMode = true;
 const untouchedRequest = await armRequest();
 if (untouchedRequest.messages.length !== 1 || untouchedRequest.messages[0]?.content !== '行动') throw new Error('独立记录模式仍改写了正文请求消息');
-if (untouchedRequest.response_format?.type !== 'text' || !untouchedRequest.json_schema?.stale || !untouchedRequest.custom_include_body.includes('response_format')) throw new Error('独立记录模式仍改写了正文请求参数');
+if (untouchedRequest.response_format?.type !== 'json_object' || !untouchedRequest.json_schema?.stale || !untouchedRequest.custom_include_body.includes('response_format')) throw new Error('独立记录模式仍改写了正文请求参数');
 
 independentMode = false;
 const otherProviderRequest = await armRequest('normal', 'openai');
-if (!memoContract(otherProviderRequest).includes('[Memo-N native tableEdit one-call v1]')) throw new Error('非DeepSeek正文API没有使用同一单次记录链路');
+if (!otherProviderRequest.messages.at(-1)?.content.includes('[Memo-N native tableEdit one-call v1]')) throw new Error('非DeepSeek正文API没有使用同一单次记录链路');
 
 const proxiedDeepSeekRequest = await armRequest('normal', 'deepseek', [{ role: 'user', content: '行动' }], { reverse_proxy: 'https://relay.invalid/v1' });
-if (!memoContract(proxiedDeepSeekRequest).includes('[Memo-N native tableEdit one-call v1]')) throw new Error('代理DeepSeek没有使用统一记录协议');
+if (!proxiedDeepSeekRequest.messages.at(-1)?.content.includes('[Memo-N native tableEdit one-call v1]')) throw new Error('代理DeepSeek没有使用统一记录协议');
 const toolDeepSeekRequest = await armRequest('normal', 'deepseek', [{ role: 'user', content: '行动' }], { tools: [{ type: 'function', function: { name: 'x' } }] });
-if (!memoContract(toolDeepSeekRequest).includes('[Memo-N native tableEdit one-call v1]')) throw new Error('带工具请求没有使用统一记录协议');
-
-// Mandatory tool output cannot carry a free-text Memo-N suffix.
-currentChat = [previous];
-const beforeForced = executeCalls.length;
-const forced = await armRequest('normal', 'openai', [{ role: 'user', content: '行动' }], {
-    tool_choice: 'required',
-    tools: [{ type: 'function', function: { name: 'render_reply' } }],
-});
-if (memoContract(forced) || forced.messages.length !== 1 || forced.tool_choice !== 'required') throw new Error('强制工具请求被改写');
-const forcedReply = { is_user: false, mes: '工具格式化后的正文', swipe_id: 0, swipes: ['工具格式化后的正文'], swipe_info: [{}] };
-currentChat.push(forcedReply);
-await complete(1);
-if (executeCalls.length !== beforeForced || forcedReply.__memoStrictPersistence || forcedReply.mes !== '工具格式化后的正文') throw new Error('强制工具请求错误触发原生记录');
-if (!warnings.some(message => message.includes('强制工具调用或JSON输出'))) throw new Error('输出约束冲突缺少明确提示');
+if (!toolDeepSeekRequest.messages.at(-1)?.content.includes('[Memo-N native tableEdit one-call v1]')) throw new Error('带工具请求没有使用统一记录协议');
 
 // Starting an ineligible generation must invalidate any older pending round.
 currentChat = [previous];
@@ -351,47 +330,3 @@ await completion;
 if (executeCalls.length !== beforeDetach) throw Error('切换聊天后仍写入旧会话');
 
 console.log('memo-n-engine-integration PASS: preset parameters, token isolation, two turns, reasoning fallback, delayed stream, plain body, Continue separators, invalid operations, aborted generation, save rollback, status continuity, independent mode, provider neutrality, XML whitespace, chat switch');
-
-
-// A delayed tool formatter must not take ownership of the following round.
-currentChat = [previous];
-await armRequest();
-const oldToken = roundToken;
-const old = { is_user: false, mes: 'partial', swipe_id: 0, swipes: [''], swipe_info: [{}] };
-currentChat.push(old);
-const oldCount = executeCalls.length;
-await run(events.CHARACTER_MESSAGE_RENDERED, 1);
-await run(events.GENERATION_ENDED);
-const oldTask = old.__memoStrictPersistence;
-await armRequest();
-old.mes = tableEdit('late', 'NO_CHANGE', oldToken);
-await oldTask;
-if (executeCalls.length !== oldCount || old.extra?.memo_n_record_failure) throw Error('obsolete stream committed');
-const formatted = '<story>正文</story>\n<options>继续</options>';
-const latest = { is_user: false, mes: 'partial', swipe_id: 0, swipes: [''], swipe_info: [{}] };
-currentChat.push(latest);
-const finishing = complete(2);
-setTimeout(() => { latest.mes = tableEdit(formatted); }, 20);
-await finishing;
-if (latest.mes !== formatted || executeCalls.length !== oldCount + 1) throw Error('delayed formatted reply lost');
-
-// Exercise the downstream settings listeners in loader order as well.
-for (const name of ['continuityAuditRules', 'identityExpectedPromptGuard']) {
-    const code = (await fs.readFile(new URL('../scripts/runtime/' + name + '.js', import.meta.url), 'utf8'))
-        .replace(/^import .*;$/gm, '');
-    const mock = `const { APP, USER } = globalThis.__memoNMocks;
-        const defaultSettings = {}, JSON5 = JSON, RECORD_SEMANTICS_RULE = 'rule';
-        const normalizeLegacyRecordSemantics = value => value;
-        const setTimeout = () => {};`;
-    await import('data:text/javascript;base64,' + Buffer.from(mock + '\n' + code).toString('base64'));
-}
-for (const extras of [{ tool_choice: 'required' }, { response_format: { type: 'json_schema' } }]) {
-    const payload = { messages: [{ role: 'user', content: 'keep this' }], ...extras };
-    const snapshot = JSON.stringify(payload);
-    await run(events.GENERATION_STARTED, 'normal', {}, false);
-    await run(events.CHAT_COMPLETION_SETTINGS_READY, payload);
-    if (JSON.stringify(payload) !== snapshot) throw Error('downstream guard changed mandatory output request');
-}
-const regular = await armRequest();
-if (!roundToken || regular.messages.filter(m => m.content.includes('[Memo-N对象核对输出硬约束')).length !== 1)
-    throw Error('normal request lost its record guard');

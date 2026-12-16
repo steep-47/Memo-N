@@ -91,7 +91,7 @@ function syncCurrentChatRuleMetadata({ persist = true } = {}) {
         if (!sheetChanged) continue;
 
         // null 明确绕过 Sheet.save 的默认 targetPiece 参数：只写 chatMetadata 中的表格元数据，
-        // 不创建、移动或覆盖任何消息级快照。
+        // 不创建/移动/覆盖任何消息级 memo_n_hash_sheets 或 Swipe 快照。
         const saved = sheet.save?.(null, true);
         if (saved === false) throw new Error(`标准表 ${sheet.name} 规则元数据保存失败`);
         changed = true;

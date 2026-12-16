@@ -1,19 +1,8 @@
 // OpenAI-compatible model discovery for the independent record API.
 // This module does not read or store API keys; callers supply the key explicitly.
-export function validateApiBaseUrl(apiUrl) {
-    let url;
-    try { url = new URL(String(apiUrl ?? '').trim()); }
-    catch (_) { throw new Error('API 地址格式无效'); }
-    if (url.username || url.password) throw new Error('API 地址不能包含用户名或密码');
-    if (url.search || url.hash) throw new Error('API 地址不能包含查询参数或片段');
-    const host = url.hostname.toLowerCase();
-    const loopback = host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) throw new Error('为保护 API Key 和聊天内容，必须使用 HTTPS；仅允许 localhost 回环地址使用 HTTP');
-    return url;
-}
-
 export function modelsEndpoint(apiUrl) {
-    const url = validateApiBaseUrl(apiUrl);
+    const url = new URL(String(apiUrl ?? '').trim());
+    if (!/^https?:$/.test(url.protocol)) throw new Error('API 地址必须以 http:// 或 https:// 开头');
     url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models)$/i, '') + '/models';
     url.search = '';
     url.hash = '';

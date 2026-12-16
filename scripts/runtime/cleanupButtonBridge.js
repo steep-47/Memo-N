@@ -1,5 +1,5 @@
-import { runStableCleanup, stepCleanupHistory } from './stableTableCleanup.js?v=0.85-generic-request-response-adapters-1';
-import { runWithSegmentedHistoryView } from './redundancySegmentedView.js?v=0.85-generic-request-response-adapters-1';
+import { runStableCleanup, stepCleanupHistory } from './stableTableCleanup.js?v=0.84-redundancy-segmented-history-1';
+import { runWithSegmentedHistoryView } from './redundancySegmentedView.js?v=0.84-redundancy-segmented-history-1';
 
 const INSTALL_FLAG = '__memoCleanupButtonBridgeInstalled';
 
