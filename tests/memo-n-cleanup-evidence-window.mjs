@@ -91,11 +91,11 @@ for (const forbidden of [
 if (!loader.includes("'./scripts/runtime/cleanupEvidenceWindow.js'")) {
     throw new Error('normal cleanup evidence guard is not loaded');
 }
-if (!loader.includes("const RUNTIME_VERSION = '0.84-redundancy-segmented-history-1'")) {
+if (!loader.includes("const RUNTIME_VERSION = '0.85-generic-request-response-adapters-1'")) {
     throw new Error('runtime cache version is not aligned with segmented redundancy semantics');
 }
 const manifest = JSON.parse(await fs.readFile(new URL('../manifest.json', import.meta.url), 'utf8'));
-if (manifest.version !== '0.84') throw new Error('manifest version mismatch');
+if (manifest.version !== '0.85') throw new Error('manifest version mismatch');
 if (!loader.includes(`const DISPLAY_VERSION = '${manifest.version}'`)) throw new Error('loader/manifest version mismatch');
 
 console.log('memo-n cleanup evidence window PASS: normal cleanup stays isolated and redundancy uses segmented history input');
