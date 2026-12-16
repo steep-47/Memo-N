@@ -10,7 +10,7 @@ let independentRunActive=false;
 let activeJob=null;
 let pendingRoleGeneration={generationType:'normal',baseMes:''};
 
-function readEnabled(){return USER?.getSettings?.()?.memo_n_settings?.[PREF_KEY]===true||globalThis.__memoNPresetCompatActive===true;}
+function readEnabled(){return USER?.getSettings?.()?.memo_n_settings?.[PREF_KEY]===true;}
 function copyHashSheets(value){try{return BASE.copyHashSheets(value);}catch(_){try{return structuredClone(value);}catch(error){console.error('[Memo] 无法复制Swipe表格快照',error);return null;}}}
 function forceNormalMode(){if(readEnabled()&&USER?.tableBaseSetting)USER.tableBaseSetting.step_by_step=false;}
 function preparePromptMode(){if(readEnabled()&&USER?.tableBaseSetting)USER.tableBaseSetting.step_by_step=true;}
@@ -19,7 +19,7 @@ function snapshotFor(chat,id){return chat?.swipe_info?.[id]?.extra?.memo_n_swipe
 function restoreCurrentStrictSnapshot(chatId){if(!readEnabled())return;const chat=USER?.getContext?.()?.chat?.[chatId];if(!chat||chat.is_user===true)return;const id=Number(chat?.swipe_id);const snapshot=Number.isInteger(id)&&id>=0?snapshotFor(chat,id):null;if(!snapshot)return;const chatSnapshot=copyHashSheets(snapshot);const extraSnapshot=copyHashSheets(snapshot);if(!chatSnapshot||!extraSnapshot)return;const result=restoreMemoSnapshot(chatSnapshot);if(!result.ok){console.warn('[Memo] 独立模式恢复严格Swipe快照失败，已回滚恢复动作',result.error);return;}chat.memo_n_hash_sheets=chatSnapshot;if(!chat.extra||typeof chat.extra!=='object')chat.extra={};chat.extra.memo_n_swipe_hash_sheets=extraSnapshot;try{repairMissingColumnsBeforeCleanup({notify:false,piece:chat});}catch(error){console.error('[Memo] 独立模式Swipe快照表头修复失败，已保留恢复后的原快照',error);}chat.tableEditMatches=tableEditMatches(chat.mes);console.log(`[Memo] 独立模式渲染前恢复严格Swipe快照：message=${chatId} swipe=${id}`);}
 function beforeRendered(chatId){forceNormalMode();restoreCurrentStrictSnapshot(chatId);}
 function isAppendGeneration(type){const value=String(type??'').toLowerCase();return value==='continue'||value==='append'||value==='appendfinal';}
-function captureGeneration(type,_params,dryRun){if(!independentRunActive&&USER?.getSettings?.()?.memo_n_settings?.[PREF_KEY]!==true)globalThis.__memoNPresetCompatActive=false;if(dryRun)return;const value=String(type??'normal').toLowerCase();if(value==='quiet'||value==='impersonate')return;const chat=USER?.getContext?.()?.chat;const last=Array.isArray(chat)&&chat.length?chat[chat.length-1]:null;pendingRoleGeneration={generationType:value,baseMes:isAppendGeneration(value)&&last?.is_user!==true?String(last?.mes??''):''};}
+function captureGeneration(type,_params,dryRun){if(dryRun)return;const value=String(type??'normal').toLowerCase();if(value==='quiet'||value==='impersonate')return;const chat=USER?.getContext?.()?.chat;const last=Array.isArray(chat)&&chat.length?chat[chat.length-1]:null;pendingRoleGeneration={generationType:value,baseMes:isAppendGeneration(value)&&last?.is_user!==true?String(last?.mes??''):''};}
 function visibleMes(chat){return String(chat?.mes??'').replace(/<tableEdit>[\s\S]*?<\/tableEdit>/gi,'').trim();}
 function tokenFor(chat){return`${Number(chat?.swipe_id??0)}\u241f${visibleMes(chat)}`;}
 function hasAttempted(chat,token){return attempted.get(chat)?.has(token)===true;}
@@ -27,7 +27,7 @@ function markAttempted(chat,token){let set=attempted.get(chat);if(!set){set=new 
 function currentChatId(chat){const list=USER?.getContext?.()?.chat;return Array.isArray(list)?list.indexOf(chat):-1;}
 function makeJob(chatId,chat,generationInfo,{forceFull=false}={}){const visible=visibleMes(chat);return{chatId:Number(chatId),chat,generationInfo:{...(generationInfo||{})},visible,todoChats:String(chat?.mes??''),token:tokenFor(chat),forceFull:forceFull===true,createdAt:Date.now()};}
 function queueLatest(job){if(!job?.chat)return;const previous=queuedJobs.get(job.chat);const sameAsActive=activeJob?.chat===job.chat;const next={...job,forceFull:job.forceFull||!!previous||sameAsActive};queuedJobs.set(job.chat,next);console.log(`[Memo] 独立记录已排队：message=${job.chatId} swipe=${Number(job.chat?.swipe_id??0)}${next.forceFull?'｜完整重算':''}`);}
-function drainQueue(){if(independentRunActive)return;if(!queuedJobs.size){if(USER?.getSettings?.()?.memo_n_settings?.[PREF_KEY]!==true)globalThis.__memoNPresetCompatActive=false;return;}if(!readEnabled())return;const first=queuedJobs.entries().next().value;if(!first)return;const[chat,job]=first;queuedJobs.delete(chat);queueMicrotask(()=>startIndependentJob(job));}
+function drainQueue(){if(independentRunActive||!queuedJobs.size||!readEnabled())return;const first=queuedJobs.entries().next().value;if(!first)return;const[chat,job]=first;queuedJobs.delete(chat);queueMicrotask(()=>startIndependentJob(job));}
 function enqueueCurrentVersion(chat,baseInfo={}){if(!chat||chat.is_user===true)return;const id=currentChatId(chat);if(id<0)return;const token=tokenFor(chat);if(hasAttempted(chat,token)&&!queuedJobs.has(chat))return;queueLatest(makeJob(id,chat,{...baseInfo,generationType:'normal',baseMes:''},{forceFull:true}));}
 
 function startIndependentJob(job){
