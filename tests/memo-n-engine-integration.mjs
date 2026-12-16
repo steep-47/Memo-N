@@ -153,6 +153,7 @@ if (executeCalls.length !== 1 || !String(executeCalls[0]).includes('updateRow(0,
 if (!first.extra?.memo_n_record_block?.includes('updateRow(0,0,')) throw new Error('首轮已执行记录块没有保存为执行记录');
 
 currentChat.push({ is_user: true, mes: '继续行动' });
+const previousRoundToken = roundToken;
 const secondRequest = await armRequest('normal', 'deepseek', [
     { role: 'assistant', content: first.mes },
     { role: 'user', content: '继续行动' },
@@ -163,7 +164,7 @@ if (secondRequest.response_format?.type !== 'json_object' || !secondRequest.json
     throw new Error('第二轮请求协议发生漂移');
 }
 if (secondRequest.messages[0]?.content !== first.mes || first.mes.includes('<tableEdit')) throw new Error('历史正文被记录范例污染');
-if (roundToken === contract.match(/memo-round="([^"]+)"/)?.[1]) throw new Error('跨轮标识未更新');
+if (roundToken === previousRoundToken) throw new Error('跨轮标识未更新');
 const second = {
     is_user: false,
     mes: tableEdit('第二轮正常正文', 'insertRow(4,{0:"赶驴老汉"})'),
