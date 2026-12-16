@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { appendSystemInstruction } from '../services/llmRequestAdapter.js';
 
 let activeChat = [];
 let activeRows = [];
@@ -74,6 +75,7 @@ const parseRelayTaggedEnvelope = () => ({ ok: false, error: 'invalid legacy enve
 const changesToStrictCalls = () => '';
 globalThis.crypto ??= { randomUUID: () => 'round-' + Math.random().toString(16).slice(2) };
 globalThis.__memoNEngineMocks = {
+    appendSystemInstruction,
     APP, BASE, EDITOR, USER, executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot,
     parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope, changesToStrictCalls,
 };
@@ -83,6 +85,7 @@ source = source
     .replace("import { APP, BASE, EDITOR, USER } from '../../core/manager.js';",
         'const { APP, BASE, EDITOR, USER } = globalThis.__memoNEngineMocks;')
     .replace("import { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } from '../runtime/safeTableExecutor.js?v=memon92';",
+    .replace("import { appendSystemInstruction } from '../../services/llmRequestAdapter.js';", 'const { appendSystemInstruction } = globalThis.__memoNEngineMocks;')
         'const { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } = globalThis.__memoNEngineMocks;')
     .replace(/^import \{\s*changesToStrictCalls,[\s\S]*?\} from '\.\/recordEnvelope\.js\?v=memon85';/m,
         'const { changesToStrictCalls, parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope } = globalThis.__memoNEngineMocks;');
