@@ -79,7 +79,8 @@ globalThis.__memoNMocks = {
         saveChat: async () => { if (saveFails) throw new Error('injected save failure'); return true; },
     },
     ...envelopeModule,
-    isSoliUmbraToolPresetRequest: () => false,\n    isNativeDeepSeek: data => String(data?.chat_completion_source ?? '').trim().toLowerCase() === 'deepseek'
+    isSoliUmbraToolPresetRequest: () => false,
+    isNativeDeepSeek: data => String(data?.chat_completion_source ?? '').trim().toLowerCase() === 'deepseek'
         && !String(data?.reverse_proxy ?? '').trim(),
     restoreMemoSnapshot: snapshot => { restoreCalls.push(structuredClone(snapshot)); return { ok: true, error: '' }; },
     saveMemoSnapshot: piece => { piece.memo_n_hash_sheets = { state: 'saved' }; return true; },
