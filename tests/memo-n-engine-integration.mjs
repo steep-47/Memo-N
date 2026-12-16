@@ -5,7 +5,7 @@ source = source
     .replace("import { APP, BASE, EDITOR, USER } from '../../core/manager.js';", 'const { APP, BASE, EDITOR, USER } = globalThis.__memoNMocks;')
     .replace(/import \{ executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot \} from '\.\.\/runtime\/safeTableExecutor\.js(?:\?[^']*)?';/, 'const { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } = globalThis.__memoNMocks;')
     .replace(/import \{ isSoliUmbraToolPresetRequest \} from '\.\.\/runtime\/presetCompatibility\.js(?:\?[^']*)?';/, 'const { isSoliUmbraToolPresetRequest } = globalThis.__memoNMocks;')
-    .replace(/import \{[\s\S]*?\} from '\.\/recordEnvelope\.js(?:\?[^']*)?';/, `const {
+    .replace(/^import \{\s*changesToStrictCalls,[\s\S]*?\} from '\.\/recordEnvelope\.js(?:\?[^']*)?';/m, `const {
         changesToStrictCalls, parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope,
     } = globalThis.__memoNMocks;`);
 
