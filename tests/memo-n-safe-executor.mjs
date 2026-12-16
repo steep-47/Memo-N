@@ -50,6 +50,8 @@ class MockSheet {
 }
 
 let saveChatImpl = async () => true;
+let activeSession = [];
+let activePiece = null;
 
 const names = ['当前状态表','角色状态表','背包表','当前任务与约定表','人物主表','人物发展表','历史事件表'];
 const sheets = names.map(name => new MockSheet(name, ['第一列', '第二列']));
@@ -61,7 +63,7 @@ globalThis.__memoNSafeMocks = {
         copyHashSheets: structuredClone,
         sheetsData: { context: [] },
     },
-    USER: { getChatPiece: () => ({ piece: {} }), saveChat: (...args) => saveChatImpl(...args) },
+    USER: { getContext: () => ({ chat: activeSession }), getChatPiece: () => ({ piece: activePiece }), saveChat: (...args) => saveChatImpl(...args) },
     Cell: { CellAction: { editCell: 'editCell', insertDownRow: 'insertDownRow', deleteSelfRow: 'deleteSelfRow' } },
     JSON5: { parse: JSON.parse },
 };
@@ -346,3 +348,39 @@ if (!concurrentResults.every(item => item.ok) || sheets[0].rows[0][0] !== '第�
     throw new Error('串行事务结束后最终表格状态不正确');
 }
 console.log('external persistence serialization PASS: concurrent edits run sequentially without lost updates');
+
+// A failed save from chat A must never restore A's global table context over
+// chat B after the user switches chats while the persistence promise is pending.
+for (const sheet of sheets) sheet.rows = [];
+sheets[0].rows = [['聊天A原状态']];
+const chatAPiece = { swipe_id: 0, memo_n_hash_sheets: { sentinel: 'A-before' }, extra: { keep: 'A' } };
+const chatBPiece = { swipe_id: 0, memo_n_hash_sheets: { sentinel: 'B-before' }, extra: { keep: 'B' } };
+const chatASession = [chatAPiece];
+const chatBSession = [chatBPiece];
+activeSession = chatASession;
+activePiece = chatAPiece;
+globalThis.__memoNSafeMocks.BASE.sheetsData.context = [{ owner: 'chat-A', rows: [['A']] }];
+let rejectChatASave;
+let chatASaveStarted;
+const chatASaveStartedPromise = new Promise(resolve => { chatASaveStarted = resolve; });
+saveChatImpl = () => new Promise((_, reject) => {
+    rejectChatASave = reject;
+    chatASaveStarted();
+});
+const chatAEdit = executeMemoTableEditAndSave('updateRow(0,0,{0:"A临时修改"},"")', chatAPiece);
+await chatASaveStartedPromise;
+activeSession = chatBSession;
+activePiece = chatBPiece;
+globalThis.__memoNSafeMocks.BASE.sheetsData.context = [{ owner: 'chat-B', rows: [['B当前数据']] }];
+rejectChatASave(new Error('A chat save failed after switching to B'));
+const chatAResult = await chatAEdit;
+saveChatImpl = async () => true;
+if (chatAResult.ok || globalThis.__memoNSafeMocks.BASE.sheetsData.context[0]?.owner !== 'chat-B' ||
+    globalThis.__memoNSafeMocks.BASE.sheetsData.context[0]?.rows?.[0]?.[0] !== 'B当前数据') {
+    throw new Error('旧聊天A的失败回滚覆盖了新聊天B的全局表格上下文');
+}
+if (chatAResult.rollbackPersisted !== false) {
+    throw new Error('切换聊天后旧事务不应对当前聊天B发起恢复保存');
+}
+console.log('cross-chat rollback isolation PASS: stale chat A rollback cannot overwrite chat B context');
+
