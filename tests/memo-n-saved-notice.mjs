@@ -48,7 +48,8 @@ function complete(calls) {
     handlers.get('start')('normal',{},false);
     const request = {messages:[{role:'user',content:'行动'}]};
     handlers.get('settings')(request);
-    const contract = request.messages.find(message => message.role === 'system' && String(message.content).includes('[Memo-N native tableEdit'))?.content || '';\n    const token = /memo-round="([^"]+)"/.exec(contract)[1];
+    const contract = request.messages.find(message => message.role === 'system' && String(message.content).includes('[Memo-N native tableEdit'))?.content || '';
+    const token = /memo-round="([^"]+)"/.exec(contract)[1];
     const chat={is_user:false,mes:`正文<tableEdit memo-round="${token}"><!-- ${calls} --></tableEdit>`,swipe_id:0};
     session.push(chat);
     handlers.get('rendered')(session.length-1);
