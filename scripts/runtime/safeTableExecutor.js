@@ -770,12 +770,12 @@ function snapshotPieceState(piece) {
     };
 }
 
-function restorePieceState(piece, state) {
+function restorePieceState(piece, state, restoreLiveContext = true) {
     if (!piece || !state) return;
     if (state.hadHash) piece.memo_n_hash_sheets = copyHash(state.hash);
     else delete piece.memo_n_hash_sheets;
     piece.extra = copyValue(state.extra) ?? {};
-    if (BASE.sheetsData) BASE.sheetsData.context = copyValue(state.contextSheets) ?? [];
+    if (restoreLiveContext && BASE.sheetsData) BASE.sheetsData.context = copyValue(state.contextSheets) ?? [];
     const id = state.swipeId;
     if (Number.isInteger(id) && id >= 0) {
         if (!Array.isArray(piece.swipe_info)) piece.swipe_info = [];
@@ -837,6 +837,9 @@ async function executeMemoTableEditAndSaveUnlocked(raw, piece = null) {
         return { ok:false, changed:false, noChange:false, count:0, error:'无法获取当前聊天片段，未保存' };
     }
 
+    const transactionChat = USER.getContext?.()?.chat;
+    const transactionCurrentPiece = USER.getChatPiece?.()?.piece;
+    const transactionSwipeId = Number(transactionCurrentPiece?.swipe_id ?? -1);
     let liveSnapshots;
     let pieceState;
     try {
@@ -855,22 +858,35 @@ async function executeMemoTableEditAndSaveUnlocked(raw, piece = null) {
         if (saved === false) throw new Error('酒馆未能保存聊天数据');
         return result;
     } catch (saveError) {
-        const rollbackFailures = rollbackSnapshots(liveSnapshots);
-        restorePieceState(targetPiece, pieceState);
+        // The active chat and swipe are global Tavern state. A save may reject
+        // after the user has switched chats/swipes; never roll an old transaction's
+        // sheet snapshots back into the newly active context.
+        const currentChat = USER.getContext?.()?.chat;
+        const currentPiece = USER.getChatPiece?.()?.piece;
+        const contextStillCurrent = currentChat === transactionChat
+            && currentPiece === transactionCurrentPiece
+            && Number(currentPiece?.swipe_id ?? -1) === transactionSwipeId;
 
-        // A second save attempts to persist the restored state. If this also fails,
-        // report that persistence remains uncertain instead of claiming full rollback.
+        const rollbackFailures = contextStillCurrent ? rollbackSnapshots(liveSnapshots) : [];
+        restorePieceState(targetPiece, pieceState, contextStillCurrent);
+
+        // Persist the restored state only if the original chat and swipe are still
+        // active. Otherwise USER.saveChat() would target the user's new chat.
         let rollbackSaveError = null;
-        try {
-            const restored = await USER.saveChat();
-            if (restored === false) throw new Error('酒馆未能保存恢复后的聊天数据');
-        } catch (error) {
-            rollbackSaveError = error;
+        if (contextStillCurrent) {
+            try {
+                const restored = await USER.saveChat();
+                if (restored === false) throw new Error('酒馆未能保存恢复后的聊天数据');
+            } catch (error) {
+                rollbackSaveError = error;
+            }
         }
 
         const details = [
             `聊天保存失败：${saveError?.message || saveError}`,
-            '已恢复当前页面中的表格与聊天片段状态',
+            contextStillCurrent
+                ? '已恢复当前页面中的表格与聊天片段状态'
+                : '检测到聊天或Swipe已切换，已恢复旧消息片段元数据，并跳过全局表格回滚及当前聊天的恢复保存',
             rollbackFailures.length ? `表格回滚异常：${rollbackFailures.join('；')}` : '',
             rollbackSaveError ? `恢复状态再次保存失败：${rollbackSaveError?.message || rollbackSaveError}` : '',
         ].filter(Boolean);
@@ -880,8 +896,8 @@ async function executeMemoTableEditAndSaveUnlocked(raw, piece = null) {
             noChange:false,
             count:0,
             error:details.join('；'),
-            rollbackComplete:rollbackFailures.length === 0,
-            rollbackPersisted:!rollbackSaveError,
+            rollbackComplete:contextStillCurrent && rollbackFailures.length === 0,
+            rollbackPersisted:contextStillCurrent && !rollbackSaveError,
         };
     }
 }
