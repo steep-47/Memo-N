@@ -11,7 +11,7 @@ import JSON5 from '../../utils/json5.min.mjs';
 const INDEPENDENT_OPERATION_RULES = `# Memo独立记录操作协议
 表0→6逐表检查；只处理待记录正文的新确认事实、变化或相关明确漏记。拆分事实按字段归位，未知留空，冲突不猜。
 表2只存实际库存；数量归零、全部失去或耗尽则deleteRow，部分消耗更新余量，可重复使用物品不因使用删除。
-表4/5按明确主体及姓名关联；年龄与最后确认世界日期分列。修为写原生境界，体系/路径写已确认类别。提议未确认不视为约定；客观简记，偶发行为不定性。
+表4/5按明确主体及姓名关联；年龄与最后确认世界日期分列。修为写原生境界，体系/路径写已确认类别。提议未确认不视为约定；以关键词或短语简记必要事实，删无价值日常过程；偶发行为不定性。
 统一调用格式：
 insertRow(tableIndex,{columnIndex:"value"})
 updateRow(tableIndex,rowIndex,{columnIndex:"value"},"expected")
