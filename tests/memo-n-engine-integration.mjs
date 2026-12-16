@@ -12,6 +12,8 @@ source = source
 
 const envelopeModule = await import('../scripts/engine/recordEnvelope.js');
 let roundToken;
+let contract = '';
+const memoContract = request => request.messages.find(message => message.role === 'system' && String(message.content).includes('[Memo-N native tableEdit'))?.content || '';
 const tableEdit = (reply, calls = 'NO_CHANGE', token = roundToken) => `${reply}<tableEdit memo-round="${token}"><!-- ${calls} --></tableEdit>`;
 
 const handlers = new Map();
@@ -155,8 +157,8 @@ const secondRequest = await armRequest('normal', 'deepseek', [
     { role: 'user', content: '继续行动' },
 ]);
 if (secondRequest.response_format?.type !== 'json_object' || !secondRequest.json_schema?.stale
-    || secondRequest.messages.at(-1)?.role !== 'system'
-    || !secondRequest.messages.at(-1)?.content.includes('[Memo-N native tableEdit one-call v1]')) {
+    || secondRequest.messages.at(-1)?.role !== 'user'
+    || !memoContract(secondRequest).includes('[Memo-N native tableEdit one-call v1]')) {
     throw new Error('第二轮请求协议发生漂移');
 }
 if (secondRequest.messages[0]?.content !== first.mes || first.mes.includes('<tableEdit')) throw new Error('历史正文被记录范例污染');
@@ -281,12 +283,12 @@ if (untouchedRequest.response_format?.type !== 'json_object' || !untouchedReques
 
 independentMode = false;
 const otherProviderRequest = await armRequest('normal', 'openai');
-if (!otherProviderRequest.messages.at(-1)?.content.includes('[Memo-N native tableEdit one-call v1]')) throw new Error('非DeepSeek正文API没有使用同一单次记录链路');
+if (!memoContract(otherProviderRequest).includes('[Memo-N native tableEdit one-call v1]')) throw new Error('非DeepSeek正文API没有使用同一单次记录链路');
 
 const proxiedDeepSeekRequest = await armRequest('normal', 'deepseek', [{ role: 'user', content: '行动' }], { reverse_proxy: 'https://relay.invalid/v1' });
-if (!proxiedDeepSeekRequest.messages.at(-1)?.content.includes('[Memo-N native tableEdit one-call v1]')) throw new Error('代理DeepSeek没有使用统一记录协议');
+if (!memoContract(proxiedDeepSeekRequest).includes('[Memo-N native tableEdit one-call v1]')) throw new Error('代理DeepSeek没有使用统一记录协议');
 const toolDeepSeekRequest = await armRequest('normal', 'deepseek', [{ role: 'user', content: '行动' }], { tools: [{ type: 'function', function: { name: 'x' } }] });
-if (!toolDeepSeekRequest.messages.at(-1)?.content.includes('[Memo-N native tableEdit one-call v1]')) throw new Error('带工具请求没有使用统一记录协议');
+if (!memoContract(toolDeepSeekRequest).includes('[Memo-N native tableEdit one-call v1]')) throw new Error('带工具请求没有使用统一记录协议');
 
 // Starting an ineligible generation must invalidate any older pending round.
 currentChat = [previous];
