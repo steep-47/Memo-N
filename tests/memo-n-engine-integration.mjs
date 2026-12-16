@@ -395,3 +395,17 @@ for (const extras of [{ tool_choice: 'required' }, { response_format: { type: 'j
 const regular = await armRequest();
 if (!roundToken || regular.messages.filter(m => m.content.includes('[Memo-N对象核对输出硬约束')).length !== 1)
     throw Error('normal request lost its record guard');
+
+ // Simulate a rendering bridge that materializes existing tool string fields into chat.
+currentChat = [previous];
+const carrierRequest = await armRequest('normal','openai',[{role:'user',content:'continue'}],{
+    tool_choice:{type:'function',function:{name:'render_scene'}},
+    tools:[{type:'function',function:{name:'render_scene',description:'Render story as a chat message',parameters:{type:'object',properties:{body:{type:'string',description:'full reply'}},required:['body']}}}]
+});
+if (!roundToken || !memoContract(carrierRequest).includes('[Memo-N 工具正文传输]')) throw Error('rendering carrier missing');
+const renderBody = '<story>正文</story><options>继续</options>';
+const rendered = {is_user:false,mes:tableEdit(renderBody),swipe_id:0,swipes:[''],swipe_info:[{}]};
+currentChat.push(rendered);
+const beforeRendered = executeCalls.length;
+await complete(1);
+if(rendered.mes !== renderBody || executeCalls.length !== beforeRendered + 1) throw Error('rendering carrier record lost');

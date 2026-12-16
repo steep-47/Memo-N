@@ -81,3 +81,18 @@ assert.equal(appendSystemInstruction(optionalTools, marker).changed, true);
 
 console.log('memo-n-llm-request-adapter PASS: role/content detection, multimodal preservation, tool/schema preservation, duplicate guard, fail-closed unknown shapes');
 
+
+const render = {messages:[{role:'user',content:'continue'}], tool_choice:{type:'function',function:{name:'render_scene'}}, tools:[{type:'function',function:{name:'render_scene',description:'Render story as a chat message',parameters:{type:'object',properties:{analysis:{type:'string',description:'thinking'},body:{type:'string',description:'full reply, preserve line breaks'}},required:['analysis','body']}}}]};
+const renderBefore = structuredClone(render);
+const adapted = appendSystemInstruction(render, marker, marker);
+assert.deepEqual(adapted.carrier,{tool:'render_scene',field:'body'});
+assert.deepEqual(render.tools,renderBefore.tools);
+assert.deepEqual(render.tool_choice,renderBefore.tool_choice);
+assert.equal(render.messages[0].role,'system');
+assert.ok(render.messages[0].content.includes('"body"'));
+const constrained = structuredClone(renderBefore);
+constrained.tools[0].function.parameters.properties.body.maxLength = 20;
+assert.equal(appendSystemInstruction(constrained,marker).ok,false);
+const ambiguous = structuredClone(renderBefore);
+ambiguous.tools[0].function.parameters.properties.analysis.description = 'full reply';
+assert.equal(appendSystemInstruction(ambiguous,marker).ok,false);
