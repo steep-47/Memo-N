@@ -38,9 +38,9 @@ function normalizeSystemRules(messages) {
 function inject(data) {
     if (!active() || !Array.isArray(data?.messages)) return;
 
+    data.messages = normalizeSystemRules(data.messages)
+        .filter(message => !OLD_MARK_RE.test(String(message?.content ?? '')));
     const contract = extractRecordContract(data.messages);
-    if (!contract) return;
-    data.messages = data.messages.filter(message => !OLD_MARK_RE.test(String(message?.content ?? '')));
     const guard = {
         role: 'system',
         content: `${MARK}

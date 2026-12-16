@@ -89,7 +89,7 @@ function liveIdentityMap() {
 
 function recordContract(token) {
     return `${MARKER}
-本轮仅使用当前一次API。完整正文、状态栏、选项保持原预设格式和顺序；正文生成后附带唯一正式记录块；如果预设通过工具或结构化字段承载正文，将记录块放在承载最终可见正文的原有文本字段内，保留该字段原有格式，不新增字段、不改变工具定义、不改变输出协议。若预设要求单个XML根节点，记录块放在该根节点允许附加内容的位置；不得放在思考区、代码围栏或引用示例中。记录块位置不要求在正文前。
+本轮仅使用当前一次API。完整正文、状态栏、选项保持原预设格式和顺序；正文生成后附带唯一正式记录块。若预设要求单个XML根节点，记录块放在该根节点结束标签前；不得放在思考区、代码围栏或引用示例中。记录块位置不要求在正文前。
 
 机器记录块的开始标签为<tableEdit memo-round="${token}">，结束标签为</tableEdit>。标签之间使用一个HTML注释，注释内部只能是实际函数调用或NO_CHANGE；不得写入“函数调用”等说明或占位文字。
 统一调用格式（所有表的update/delete均使用完整参数，不在两套格式之间切换）：
@@ -179,6 +179,7 @@ function inject(data) {
 
     if (Array.isArray(data.messages)) {
         data.messages = data.messages.filter(message => !String(message?.content ?? '').includes(MARKER));
+        reinforceLastUser(data.messages, pending.token);
         data.messages.push({ role: 'system', content: recordContract(pending.token) });
     }
 
@@ -273,12 +274,6 @@ function selectEnvelope(chat, job, appendMode) {
     const fingerprint = `${current}\u241f${reasoning}`;
 
     const contentTableEdit = parseRelayTableEditEnvelope(content, '', job.token);
-    // Capture the native pre-render stream/message as well as the final body.
-    // Only a complete block carrying this request's token may be recovered.
-    if (!contentTableEdit.ok && content && job.rawRecord) {
-        const recovered = parseRelayTableEditEnvelope(job.rawRecord, content, job.token);
-        if (recovered.ok) return { current, envelope: recovered, source: 'tableedit-pre-render', fingerprint };
-    }
     if (contentTableEdit.ok) return { current, envelope: contentTableEdit, source: 'tableedit-content', fingerprint };
 
     // 某些思考模型会把机器记录块放进 reasoning 区，即使提示要求放在正文。
@@ -470,19 +465,6 @@ async function unpack(chatId) {
     return execution.ok === true;
 }
 
-function captureBeforeFormatting(text) {
-    const job = pending;
-    if (!job || USER.getContext?.()?.chat !== job.session || typeof text !== 'string') return;
-    const parsed = parseRelayTableEditEnvelope(text, '', job.token);
-    if (parsed.ok) job.rawRecord = parsed.rawTableEdit;
-}
-function captureReceived(chatId) {
-    const job = pending;
-    if (!job || USER.getContext?.()?.chat !== job.session) return;
-    const chat = job.session?.[Number(chatId)];
-    if (candidateMatchesJob(chat, Number(chatId), job)) captureBeforeFormatting(String(chat.mes ?? ''));
-}
-
 function handleRendered(chatId) {
     const id = Number(chatId);
     if (Number.isInteger(id) && id >= 0) lastRenderedChatId = id;
@@ -530,14 +512,6 @@ function handleGenerationEnded() {
 APP.eventSource.on(APP.event_types.GENERATION_STARTED, arm);
 APP.eventSource.on(APP.event_types.CHAT_COMPLETION_SETTINGS_READY, inject);
 APP.eventSource.makeLast?.(APP.event_types.CHAT_COMPLETION_SETTINGS_READY, inject);
-if (APP.event_types.STREAM_TOKEN_RECEIVED) {
-    APP.eventSource.on(APP.event_types.STREAM_TOKEN_RECEIVED, captureBeforeFormatting);
-    APP.eventSource.makeFirst?.(APP.event_types.STREAM_TOKEN_RECEIVED, captureBeforeFormatting);
-}
-if (APP.event_types.MESSAGE_RECEIVED) {
-    APP.eventSource.on(APP.event_types.MESSAGE_RECEIVED, captureReceived);
-    APP.eventSource.makeFirst?.(APP.event_types.MESSAGE_RECEIVED, captureReceived);
-}
 APP.eventSource.on(APP.event_types.CHARACTER_MESSAGE_RENDERED, handleRendered);
 APP.eventSource.on(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
 APP.eventSource.makeLast?.(APP.event_types.GENERATION_ENDED, handleGenerationEnded);
