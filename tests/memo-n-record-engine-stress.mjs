@@ -72,10 +72,11 @@ const parseRelayTableEditEnvelope = (text, reply = '', token = '') => {
 const parseRecordEnvelope = () => ({ ok: false, error: 'invalid legacy envelope' });
 const parseRelayTaggedEnvelope = () => ({ ok: false, error: 'invalid legacy envelope' });
 const changesToStrictCalls = () => '';
+const isSoliUmbraToolPresetRequest = () => false;
 globalThis.crypto ??= { randomUUID: () => 'round-' + Math.random().toString(16).slice(2) };
 globalThis.__memoNEngineMocks = {
     APP, BASE, EDITOR, USER, executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot,
-    parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope, changesToStrictCalls,
+    parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope, changesToStrictCalls, isSoliUmbraToolPresetRequest,
 };
 
 let source = await fs.readFile(new URL('../scripts/engine/recordEngine.js', import.meta.url), 'utf8');
@@ -84,6 +85,8 @@ source = source
         'const { APP, BASE, EDITOR, USER } = globalThis.__memoNEngineMocks;')
     .replace("import { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } from '../runtime/safeTableExecutor.js?v=memon92';",
         'const { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } = globalThis.__memoNEngineMocks;')
+    .replace("import { isSoliUmbraToolPresetRequest } from '../runtime/presetCompatibility.js?v=memon01';",
+        'const { isSoliUmbraToolPresetRequest } = globalThis.__memoNEngineMocks;')
     .replace(/import \{[\s\S]*?\} from '\.\/recordEnvelope\.js\?v=memon85';/,
         'const { changesToStrictCalls, parseRecordEnvelope, parseRelayTableEditEnvelope, parseRelayTaggedEnvelope } = globalThis.__memoNEngineMocks;');
 await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
