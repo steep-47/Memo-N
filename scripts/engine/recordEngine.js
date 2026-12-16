@@ -1,5 +1,6 @@
 import { APP, BASE, EDITOR, USER } from '../../core/manager.js';
 import { executeMemoTableEdit, restoreMemoSnapshot, saveMemoSnapshot } from '../runtime/safeTableExecutor.js?v=memon92';
+import { appendSystemInstruction } from '../../services/llmRequestAdapter.js';
 import {
     changesToStrictCalls,
     parseRecordEnvelope,
@@ -142,18 +143,6 @@ ${liveColumnMap()}
 - 本轮标识必须原样填写：${token}。记录块仅附带记录，不改变预设正文结构。函数调用全部放在同一个HTML注释内，不使用Markdown代码围栏，不解释记录块。`;
 }
 
-function reinforceLastUser(messages, token) {
-    if (!Array.isArray(messages)) return false;
-    const reminder = `\n\n[Memo-N：保持预设正文格式；完成正文后在非思考区域附带唯一tableEdit记录块，开始标签必须携带memo-round="${token}"。块内只能是实际操作或经逐表核对的NO_CHANGE，不得抄写格式说明。单XML根节点时放在根节点内部末尾；updateRow固定4参数、deleteRow固定3参数，表2/4/5的最后参数抄本轮对象映射。]`;
-    for (let index = messages.length - 1; index >= 0; index--) {
-        const message = messages[index];
-        if (message?.role !== 'user' || typeof message.content !== 'string') continue;
-        message.content = `${message.content.trimEnd()}${reminder}`;
-        return true;
-    }
-    return false;
-}
-
 function validHistoryRecordBlock(value) {
     const text = String(value ?? '').trim();
     return /^<tableEdit\b[^>]*>[\s\S]*<\/tableEdit>$/i.test(text) ? text : '';
@@ -178,14 +167,17 @@ function inject(data) {
     };
     armed = null;
 
-    if (Array.isArray(data.messages)) {
-        data.messages = data.messages.filter(message => !String(message?.content ?? '').includes(MARKER));
-        reinforceLastUser(data.messages, pending.token);
-        data.messages.push({ role: 'system', content: recordContract(pending.token) });
+    const adapted = appendSystemInstruction(data, recordContract(pending.token), MARKER);
+    if (!adapted.ok) {
+        pending = null;
+        console.warn('[Memo-N] 当前请求结构不属于已识别的通用聊天消息格式，本轮跳过原生记录注入；未修改预设请求。', adapted.reason);
+        return;
     }
 
-    // Preserve preset/API structured-output settings instead of silently replacing them.
-    console.log('[Memo-N] 已接管本轮一次API：原生tableEdit记录块 + 正常正文');
+    // Preserve the preset's original messages, multimodal content, tools and
+    // structured-output configuration. Add only one system instruction before
+    // the final user message; never rewrite the user's content.
+    console.log(`[Memo-N] 通用请求适配完成（${adapted.key}）：保留原预设结构并附加独立记录约束`);
 }
 
 function syncSwipe(chat) {
