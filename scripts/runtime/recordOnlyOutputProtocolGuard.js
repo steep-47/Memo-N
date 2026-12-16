@@ -11,7 +11,7 @@ const MEMO_TABLE_NAMES = ['当前状态表','角色状态表','背包表','当�
 
 const STRICT_OUTPUT_PROTOCOL = `# ${PROTOCOL_MARK}
 ${TRANSPORT_MARK}
-仅输出一个<tableEdit>，内含一个HTML注释，每行一条函数调用，不输出XML操作标签、JSON外壳、解释、剧情或Markdown。
+输入标签仅分隔资料。仅输出一个<tableEdit>，内含一个HTML注释，每行一条函数调用，不输出XML操作标签、JSON外壳、解释、剧情或Markdown。
 <tableEdit><!--
 insertRow(1,{"0":"示例角色","11":"青木诀"})
 updateRow(1,0,{"12":"炼丹","15":"青云宗外门弟子"},"")
@@ -22,7 +22,7 @@ insertRow(tableIndex:number,data:{[colIndex:number]:string|number})
 updateRow(tableIndex:number,rowIndex:number,data:{[colIndex:number]:string|number},expected:string)
 deleteRow(tableIndex:number,rowIndex:number,expected:string)
 insertRow固定2个参数；updateRow固定4个参数；deleteRow固定3个参数。
-表2/4/5的expected原样抄当前行第一列旧对象名；其他表填""；新增对象第0列写名称。列键用数字索引或真实表头名；字符串内双引号正确转义。背包全部失去或耗尽则删除，部分消耗更新余量，未知不猜删。
+表2/4/5的expected原样抄当前行第一列旧对象名；其他表填""；新增对象第0列写名称。列键用数字索引或真实表头名；字符串内双引号正确转义。背包数量归零、全部失去或耗尽则删除，不留0库存；部分消耗更新余量，仍持有的可复用物品不删，未知不猜删。
 无操作：<tableEdit><!-- NO_CHANGE --></tableEdit>`;
 
 function requestText(value) {

@@ -83,7 +83,7 @@ function needsStepPromptUpgrade(value) {
     if (!text) return true;
     if (text.includes(STEP_PROMPT_MARKER)) return false;
     if (text.includes('[Memo七表独立记录v3]')) return true;
-    if (text.includes('[Memo七表独立记录v4-记录优先]') && text.includes('这个功能的第一目标') && text.includes('然后只对本轮涉及的表和对象做一次关联修理检查')) return true;
+    if (/\[Memo七表独立记录v(?:4-记录优先|5-完整但不摘抄|6-能力字段分层|7-技能与擅长语义分层|8-七表字段语义边界|9-玩家资料字段完善|10-外貌视觉档案|11-字段判断方法)\]/.test(text) && text.includes('这个功能的第一目标') && text.includes('然后只对本轮涉及的表和对象做一次关联修理检查')) return true;
     if (!text.startsWith('[') || !text.includes('role') || !text.includes('content')) return true;
     if (!text.includes('$0') || !text.includes('$2') || !text.includes('$3')) return true;
     if (!text.includes('$4')) return true;
